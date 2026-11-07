@@ -59,7 +59,8 @@ def verify(app, team, device, build_number, commit, manifest_path):
     now = dt.datetime.now(dt.timezone.utc)
     expiry = validate_profile(profile, entitlements, info, team, device, build_number, now)
     prefix = manifest_path.parent / "signing-certificate-"
-    subprocess.run(["codesign", "-d", "--extract-certificates", str(prefix), str(app)], check=True)
+    # The optional prefix must be attached; a separate argument becomes a code target.
+    subprocess.run(["codesign", "-d", "--extract-certificates=" + str(prefix), str(app)], check=True)
     leaf = pathlib.Path(str(prefix) + "0").read_bytes()
     require(leaf in profile.get("DeveloperCertificates", []), "The app's signing certificate is not authorized by its profile.")
     archive = manifest_path.parent / "HouseSignal.app.zip"
