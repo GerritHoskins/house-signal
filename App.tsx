@@ -8,6 +8,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { authStorageKey, configurationError, secureStorage, supabase } from './src/auth/client';
 import { resetDamagedSession } from './src/auth/resetSession';
+import { signOutLocally } from './src/auth/signOut';
 import type { Invitation, LocalState, Operation } from './src/domain/types';
 import { validateCardConfig } from './src/domain/rules';
 import { createRemote } from './src/remote/supabaseRemote';
@@ -333,13 +334,16 @@ export default function App() {
       setCachedIdentity(null); setSession(null); setReauthRequired(false); setNotice('Your account was deleted. Shared reports retain anonymized attribution.');
     }),
     onSignOut: run(async () => {
+      if (!supabase) throw new Error('Sign-in is not configured.');
       coordinator.current?.stop();
       await forgetHousehold();
       explicitSignOut.current = true;
       await secureStorage.removeItem('active-person');
-      const result = await supabase?.auth.signOut({ scope: 'local' });
-      if (result?.error) throw new Error(result.error.message);
-      setCachedIdentity(null); setSession(null); setReauthRequired(false); setNotice('Signed out. Cached records and pending reports were erased from this phone.');
+      const result = await signOutLocally(supabase.auth);
+      setCachedIdentity(null); setSession(null); setReauthRequired(false);
+      setNotice(result.serverSignOutUnconfirmed
+        ? 'Signed out on this phone. Cached records and pending reports were erased. Server sign-out could not be confirmed.'
+        : 'Signed out. Cached records and pending reports were erased from this phone.');
     }),
     onClearMessage: () => { setError(null); setNotice(null); },
   };
