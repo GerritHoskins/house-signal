@@ -27,11 +27,23 @@ Verified on 2026-11-07 against the selected hosted HouseSignal project:
 
 Supabase flags Gmail as a personal-mail provider whose deliverability may vary. The observed inbox delivery proves this test path; delivery to a second household account and repeat sign-in remain part of the household exercise. CLI 3 currently accepts the local `auth.email.enable_signup` setting with a deprecation warning; migration to its replacement is not required for this deployment.
 
+## iPhone build preparation
+
+Verified on 2026-11-07 using a fresh Mac checkout of pushed commit `6957e8a`:
+
+- The transferred Git bundle's SHA-256 matched on both computers, and the Mac checkout matched the pushed commit. Only the public Supabase URL and publishable key were supplied to its ignored app environment.
+- macOS 27.2 / Xcode 27.2, Node 24.13.0 and CocoaPods 1.16.2 were available. Ruby 3.3.10 was selected per command without changing the Mac's global Ruby configuration. `npm ci`, iOS-only Expo prebuild and CocoaPods installation passed without changing the tracked dependency lockfile.
+- `npm run check` passed on the Mac: TypeScript and 63 tests, zero failures.
+- The connected iPhone 13 runs iOS 26.6.2, is paired over USB and has Developer Mode enabled. The owner selected their Personal Team for HouseSignal. The generated, ignored Xcode project uses that team with automatic signing.
+- A native Release build with `CODE_SIGNING_ALLOWED=NO` passed. The output contains the native executable and production Hermes bundle with the hosted project URL; its bundle identifier is `dev.housesignal.app`, version `0.1.0`, minimum iOS `16.4`. This proves compilation and bundling, not an installable signed build or native behavior.
+- The signed build stopped during provisioning with `User interaction is not allowed` and no matching development profile. The remote process runs in a background session. Interactive Xcode account/Keychain resolution remains necessary before retrying signing, installation and launch. No employer signing identity was selected and no private signing key was exported.
+- Build logs, result bundles and the unsigned app remain in the Mac checkout's ignored `.local` directory. Native sign-in, credential persistence and household flows remain unverified on iPhone.
+
 ## Coverage and remaining acceptance
 
 | Selected items | Source evidence | Remaining gate |
 | --- | --- | --- |
-| mobile-base, platforms, delivery | App, native packages/config, EAS profiles, Android development and standalone launches/install-update | iPhone native build/install; final household signing/distribution and updates with queued data |
+| mobile-base, platforms, delivery | App, native packages/config, EAS profiles, Android development and standalone launches/install-update; native unsigned iPhone Release build | iPhone signing/install/launch; final household signing/distribution and updates with queued data |
 | storage, household, isolation, invites | SQL/RLS/RPCs, membership limits, hashed expiring codes, throttling; passing PostgreSQL tests; deployed schema/grants and authenticated RPC verified | Hosted two-account isolation/invites and Realtime delivery |
 | identity | Email OTP, SecureStore, expiry/recovery/cleanup; real email arrival and code verification via hosted SDK | Native sign-in/credential persistence/failures; second-account delivery and recovery |
 | reports, metadata, custom-cards, history | UI, bounded configs, server actor, separate times, stable immutable history labels | Shared two-phone exercise |
@@ -44,6 +56,6 @@ Supabase flags Gmail as a personal-mail provider whose deliverability may vary. 
 
 ## Environment limits
 
-A Fairphone 5 running Android 15 is connected and has the standalone build configured for the hosted backend. No iPhone or Apple signing/build access was supplied. The selected Supabase project is deployed and live email sign-in passed through the SDK. Native sign-in, two-phone flows and actual Realtime delivery remain unverified; [delivery](DELIVERY.md) lists the remaining exercise.
+A Fairphone 5 running Android 15 has the standalone build configured for the hosted backend. The connected Mac and iPhone now provide native build/device access; Personal Team provisioning is awaiting interactive Xcode resolution. The selected Supabase project is deployed and live email sign-in passed through the SDK. Native sign-in, two-phone flows and actual Realtime delivery remain unverified; [delivery](DELIVERY.md) lists the remaining exercise.
 
 One laundry transition per card may be pending; independent event reports remain queueable. Snapshots fetch all history before local pagination. OS sandbox/device encryption protects local records; additional database encryption is not implemented. Offline copies/exports cannot be remotely recalled.

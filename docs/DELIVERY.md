@@ -14,9 +14,11 @@ After setting up an EAS project/environment, run `eas build --platform android -
 
 ## iPhone
 
-The baseline route is EAS internal/ad hoc distribution to a registered household iPhone. It requires active Apple Developer membership, signing access, the device UDID, and a provisioning profile containing that device. Configure these in the account owner's workflow, then run `eas build --platform ios --profile preview` and install through its private build link.
+For the connected development iPhone, the owner selected local Xcode signing with their Personal Team. Generate the iOS workspace with `npx expo prebuild --platform ios --no-install`, install its pods, and open `ios/HouseSignal.xcworkspace`. Select the HouseSignal target, enable automatic signing, choose the personal team and the connected iPhone, then resolve any account or Keychain prompts in the Mac desktop session. Use a Release build to verify standalone operation without Metro. This checkout has passed unsigned Release compilation; signing and installation remain pending as recorded in [verification](VERIFICATION.md).
 
-Track actual certificate/profile expiry in Apple/EAS and renew/rebuild before expiry; a signed build is not a perpetual installation. TestFlight is an alternative requiring a separate distribution decision. No Apple account, certificate, device registration, EAS project or fee was created here.
+Personal Team provisioning profiles expire seven days after issuance, requiring rebuild and reinstall. Apple limits this route to three apps per device and three registered devices. It is suitable for local testing; keep app identity and signing team stable when testing updates. See [Apple's Personal Team limits](https://developer.apple.com/help/account/basics/about-your-developer-account).
+
+The planned household distribution route remains EAS internal/ad hoc distribution to a registered household iPhone. It requires active Apple Developer membership, signing access, the device UDID, and a provisioning profile containing that device. Configure these in the account owner's workflow, then run `eas build --platform ios --profile preview` and install through its private build link. TestFlight is an alternative requiring a separate distribution decision. Track actual certificate/profile expiry in Apple/EAS and renew/rebuild before expiry. No paid membership, EAS project or distribution purchase was created here.
 
 ## Backend and update prerequisites
 
