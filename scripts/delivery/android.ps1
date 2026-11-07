@@ -89,11 +89,26 @@ function Get-PlainText([Security.SecureString]$Secret) {
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
 }
 
+function ConvertFrom-ApkSignerReport([string]$Report) {
+    $counts = [regex]::Matches($Report, '(?m)^Number of signers: ([0-9]+)[ \t]*\r?$')
+    if ($counts.Count -ne 1 -or $counts[0].Groups[1].Value -ne '1') { throw 'Expected exactly one verified APK signer.' }
+    # Older tools print "Signer #1"; build-tools 37 prints "V2 Signer:" or
+    # "V3.0 Signer:". A single signer may be repeated across verified schemes.
+    $certificates = [regex]::Matches($Report, '(?m)^(?:Signer #(?<index>[1-9][0-9]*)|V[0-9]+(?:\.[0-9]+)* Signer:) certificate SHA-256 digest: (?<digest>[0-9a-fA-F]{64})[ \t]*\r?$')
+    foreach ($certificate in $certificates) {
+        if ($certificate.Groups['index'].Success -and $certificate.Groups['index'].Value -ne '1') {
+            throw 'Expected exactly one verified APK signer.'
+        }
+    }
+    $digests = @($certificates | ForEach-Object { $_.Groups['digest'].Value.ToUpperInvariant() } | Sort-Object -Unique)
+    if ($digests.Count -ne 1) { throw 'Expected exactly one verified APK signing certificate.' }
+    return $digests[0]
+}
+
 function Get-ApkCertificate([string]$Apk) {
+    # Invoke-DeliveryProcess rejects failed cryptographic verification before parsing.
     $result = Invoke-DeliveryProcess $java @('-jar', $apksigner, 'verify', '--verbose', '--print-certs', $Apk)
-    $certificates = [regex]::Matches($result, 'Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]{64})')
-    if ($certificates.Count -ne 1) { throw 'Expected exactly one verified APK signer.' }
-    return $certificates[0].Groups[1].Value.ToUpperInvariant()
+    return ConvertFrom-ApkSignerReport $result
 }
 
 function Get-ApkIdentity([string]$Apk) {
