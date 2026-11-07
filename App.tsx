@@ -41,7 +41,7 @@ export default function App() {
   const explicitSignOut = useRef(false);
   const getDatabase = useCallback(() => database.current ??= openHouseholdDatabase(), []);
 
-  const attachHousehold = useCallback(async (userId: string, householdId: string, generation: number) => {
+  const attachHousehold = useCallback(async (userId: string, householdId: string, generation: number, reauthorize = false) => {
     if (!supabase || generation !== epoch.current) return;
     const db = await getDatabase();
     if (generation !== epoch.current) return;
@@ -49,7 +49,7 @@ export default function App() {
     if (generation !== epoch.current) return;
     coordinator.current?.stop();
     store.current = nextStore;
-    if ((await nextStore.read()).accessRevoked) {
+    if (reauthorize && (await nextStore.read()).accessRevoked) {
       // A new invitation or reconnect must prove membership before restoring access.
       const fresh = await createRemote(supabase).pull(householdId, 0);
       if (generation !== epoch.current) return;
@@ -225,7 +225,7 @@ export default function App() {
       if (!userId) throw new Error('Sign in first.');
       const id = await rpc<string | null>('hs_accept_invite', { p_token: token.trim(), p_display_name: displayName.trim() });
       if (!id) throw new Error('Invitation unavailable or too many attempts. Check the code or try again later.');
-      await attachHousehold(userId, id, epoch.current);
+      await attachHousehold(userId, id, epoch.current, true);
     })(),
     onSaveCard: draft => run(async () => {
       const config = validateCardConfig({ ...draft, id: draft.id ?? Crypto.randomUUID() });
@@ -253,7 +253,7 @@ export default function App() {
       if (coordinator.current && !local.accessRevoked) await coordinator.current.sync();
       else if (userId) {
         const id = await rpc<string | null>('hs_current_household');
-        if (id) await attachHousehold(userId, id, epoch.current);
+        if (id) await attachHousehold(userId, id, epoch.current, true);
         else setNotice('No current household membership. Create a household or accept a new invitation.');
       }
     }),

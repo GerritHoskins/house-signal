@@ -2,13 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSecureSessionStorage, type SecureDriver } from '../src/auth/secureStorage';
 
-function fixture() {
+function fixture(nativeUtf8 = false) {
   const values = new Map<string, string>();
   let sequence = 0;
   let failure: string | null = null;
   const driver: SecureDriver = {
     getItem: async key => values.get(key) ?? null,
-    setItem: async (key, value) => { if (key.includes(failure ?? '\u0000')) throw new Error('storage unavailable'); values.set(key, value); },
+    setItem: async (key, value) => {
+      if (key.includes(failure ?? '\u0000')) throw new Error('storage unavailable');
+      values.set(key, nativeUtf8 ? Buffer.from(value, 'utf8').toString('utf8') : value);
+    },
     removeItem: async key => { values.delete(key); },
   };
   return { values, driver, storage: createSecureSessionStorage(driver, () => `generation-${++sequence}`), fail: (key: string) => { failure = key; } };
@@ -56,6 +59,25 @@ test('large sessions round trip without exceeding secure-store chunk bounds and 
   await f.storage.removeItem('sb-session');
   assert.equal(await f.storage.getItem('sb-session'), null);
   assert.equal(f.values.size, 0);
+});
+
+test('emoji spanning a chunk boundary survive separate native UTF-8 encoding of every chunk', async () => {
+  const f = fixture(true);
+  // The first emoji starts at UTF-16 index 399, where a naive 400-unit slice cuts its pair.
+  const session = 'x'.repeat(399) + '🌱'.repeat(600) + ' household';
+  await f.storage.setItem('sb-session', session);
+  assert.equal(await f.storage.getItem('sb-session'), session);
+  assert.ok([...f.values.values()].every(value => Buffer.byteLength(value, 'utf8') <= 1600));
+  assert.ok([...f.values.values()].every(value => !value.includes('\ufffd')));
+  await f.storage.removeItem('sb-session');
+  assert.equal(f.values.size, 0);
+});
+
+test('empty values remain a single readable chunk after codepoint-safe splitting', async () => {
+  const f = fixture(true);
+  await f.storage.setItem('sb-session', '');
+  assert.equal(await f.storage.getItem('sb-session'), '');
+  assert.equal(f.values.size, 2);
 });
 
 test('failed replacement does not expose partial credentials or lose the previous session', async () => {

@@ -97,11 +97,11 @@ select set_config('test.finish',jsonb_build_object('id','20000000-0000-4000-8000
  'cardId','30000000-0000-4000-8000-000000000002','action','finished','eventAt','2026-11-07T10:04:00Z','cycleId','40000000-0000-4000-8000-000000000001',
  'expectedRevision',(select revision from public.cards where id = '30000000-0000-4000-8000-000000000002')))::text,true);
 select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.finish')::jsonb)->>'status' = 'accepted','finish laundry');
-select set_config('test.undo-start',jsonb_build_object('id','20000000-0000-4000-8000-000000000010','householdId',current_setting('test.house'),'kind','correct','payload',jsonb_build_object(
+select set_config('test.undo_start',jsonb_build_object('id','20000000-0000-4000-8000-000000000010','householdId',current_setting('test.house'),'kind','correct','payload',jsonb_build_object(
  'cardId','30000000-0000-4000-8000-000000000002','targetId',(select id from public.activities where operation_id = '20000000-0000-4000-8000-000000000007'),
  'eventAt','2026-11-07T10:05:00Z','expectedRevision',(select revision from public.cards where id = '30000000-0000-4000-8000-000000000002')))::text,true);
-select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.undo-start')::jsonb)->>'status' = 'rejected','cannot undo underneath later laundry transition');
-select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.undo-start')::jsonb,'{id}','"20000000-0000-4000-8000-000000000011"'),'{payload,targetId}',
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.undo_start')::jsonb)->>'status' = 'rejected','cannot undo underneath later laundry transition');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.undo_start')::jsonb,'{id}','"20000000-0000-4000-8000-000000000011"'),'{payload,targetId}',
  to_jsonb((select id::text from public.activities where operation_id = '20000000-0000-4000-8000-000000000009'))))->>'status' = 'accepted','undo latest laundry transition');
 select pg_temp.assert_true((select phase = 'started' from public.cards where id = '30000000-0000-4000-8000-000000000002'),'undo recomputes lifecycle');
 select pg_temp.assert_true(public.hs_apply_operation(jsonb_build_object('id','20000000-0000-4000-8000-000000000012','householdId',current_setting('test.house'),'kind','resolve','payload',jsonb_build_object(

@@ -5,10 +5,10 @@ Run date: 2026-11-07. Observed results are separate from the selected plan. Auto
 ## Checks
 
 - `npm run typecheck`: passed.
-- `npm test`: 29 passing tests covering credentials, domain projections, real SQLite persistence/rollback/restart, replay, concurrent sync signals, expiry/revocation, conflicts, clock disagreement, and late-response fencing. Node 26.3.0 on Windows.
+- `npm test`: 48 passing tests covering credentials (including interrupted cleanup and native UTF-8 boundaries), account-deletion request authorization/failure recovery, domain projections, real SQLite persistence/rollback/restart, replay, concurrent sync signals, expiry/revocation, conflicts, clock disagreement, and late-response fencing. Node 26.3.0 on Windows.
 - `npx expo install --check`: installed versions match the SDK 58 compatibility map.
 - `npx expo export --platform android --platform ios --output-dir .local/export`: both production Hermes bundles exported. A sandboxed compiler attempt failed; the same source passed with normal filesystem access.
-- Backend SQL and separate concurrent-connection tests are included; execution awaits a local PostgreSQL runtime. Docker was unavailable.
+- GitHub Actions provides isolated PostgreSQL 17 for SQL/concurrent-connection tests without additional npm packages. Initial migration application passed; an invalid SQL test-variable name was corrected and the suite is being rerun. Hosted Auth/Realtime are separate gates.
 - Native Android `app:assembleDebug -PreactNativeArchitectures=arm64-v8a` passed after a reproducible CMake path-length configuration fix. APK installed successfully on Fairphone 5 / Android 15; the native app opened and rendered the setup-required screen. This is a launch check, not a configured household-flow test.
 - `npm audit`: five moderate findings through Expo CLI/fingerprint glob/minimatch tooling, zero high/critical. No forced major-version remediation was applied.
 
