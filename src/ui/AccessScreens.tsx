@@ -20,8 +20,10 @@ export function AuthScreen(props: HouseSignalViewProps) {
       <Heading>{sent ? 'Check your email' : recovering ? 'Reconnect your account' : 'Welcome home'}</Heading>
       <Body>{sent ? `Enter the sign-in code sent to ${email.trim()}.` : recovering ? 'Your session has expired. Sign in again to the same account to share your saved reports. They stay on this phone while you reconnect.' : 'Sign in with an email code. No password to remember, and the same method gets you back in later.'}</Body>
       {!sent ? <Field label="Email address" value={email} onChangeText={setEmail} autoCapitalize="none"
+        autoCorrect={false} spellCheck={false} smartInsertDelete={false}
         autoComplete="email" keyboardType="email-address" textContentType="emailAddress" editable={!props.busy && !recovering}
         placeholder="you@example.com" /> : <Field label="Email code" value={code} onChangeText={setCode}
+          autoCapitalize="none" autoCorrect={false} spellCheck={false} smartInsertDelete={false}
           keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={8}
           editable={!props.busy} placeholder="Your sign-in code" />}
       {sent ? <>
