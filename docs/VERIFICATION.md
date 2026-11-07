@@ -8,8 +8,9 @@ Run date: 2026-11-07. Observed results are separate from the selected plan. Auto
 - `npm test`: 48 passing tests covering credentials (including interrupted cleanup and native UTF-8 boundaries), account-deletion request authorization/failure recovery, domain projections, real SQLite persistence/rollback/restart, replay, concurrent sync signals, expiry/revocation, conflicts, clock disagreement, and late-response fencing. Node 26.3.0 on Windows.
 - `npx expo install --check`: installed versions match the SDK 58 compatibility map.
 - `npx expo export --platform android --platform ios --output-dir .local/export`: both production Hermes bundles exported. A sandboxed compiler attempt failed; the same source passed with normal filesystem access.
-- GitHub Actions provides isolated PostgreSQL 17 for SQL/concurrent-connection tests without additional npm packages. Initial migration application passed; an invalid SQL test-variable name was corrected and the suite is being rerun. Hosted Auth/Realtime are separate gates.
+- [GitHub Actions verification](https://github.com/GerritHoskins/house-signal/actions/runs/42318585953) passed both jobs: 48 app/request tests and both production bundles on Node 24/Linux; production migration, 68 SQL authorization/behavior assertions, and real concurrent invitation redemption, commit/cursor ordering, distinct reports and same-ID retries on PostgreSQL 17. No additional npm database-test packages were needed. Hosted Auth/Realtime remain separate gates.
 - Native Android `app:assembleDebug -PreactNativeArchitectures=arm64-v8a` passed after a reproducible CMake path-length configuration fix. APK installed successfully on Fairphone 5 / Android 15; the native app opened and rendered the setup-required screen. This is a launch check, not a configured household-flow test.
+- Native Android `app:assembleRelease -PreactNativeArchitectures=arm64-v8a` passed and produced a standalone APK signed with the generated local test key. The follow-up adb connection stopped responding before installation could be confirmed; standalone launch without Metro is unverified. Metro was stopped, hanging adb clients were cancelled, and the pre-existing adb service was left untouched.
 - `npm audit`: five moderate findings through Expo CLI/fingerprint glob/minimatch tooling, zero high/critical. No forced major-version remediation was applied.
 
 ## Coverage and remaining acceptance
@@ -17,10 +18,10 @@ Run date: 2026-11-07. Observed results are separate from the selected plan. Auto
 | Selected items | Source evidence | Remaining gate |
 | --- | --- | --- |
 | mobile-base, platforms, delivery | App, native packages/config, EAS profiles, delivery instructions | Native launches, signed standalone installations/updates on both phones |
-| storage, household, isolation, invites | SQL/RLS/RPCs, membership limits, hashed expiring codes, throttling | SQL/concurrency execution; hosted transport/Auth/Realtime |
+| storage, household, isolation, invites | SQL/RLS/RPCs, membership limits, hashed expiring codes, throttling; passing PostgreSQL tests | Hosted transport/Auth/Realtime |
 | identity | Email OTP, SecureStore, expiry/recovery/cleanup | Native credential failures/persistence; real email delivery |
 | reports, metadata, custom-cards, history | UI, bounded configs, server actor, separate times, stable history | Shared two-phone exercise |
-| corrections, replay, conflicts | Corrective records, receipts, lifecycle revisions, conflict history | SQL execution and device races |
+| corrections, replay, conflicts | Corrective records, receipts, lifecycle revisions, conflict history; passing database/concurrency tests | Device races and live convergence |
 | sync-status, live-sync, offline | SQLite transactions, queue, foreground/network/Realtime/periodic pulls | Native process-kill/reconnect and live Realtime |
 | freshness, dashboard | Explicit unknown/outdated labels and attribution | Device presentation and enlarged text |
 | laundry, plants, trash, ai-templates | Lifecycle, presets, local proposals with confirmation | Device flow exercise |

@@ -30,7 +30,7 @@ export default function App() {
   const [local, setLocal] = useState<LocalState>(emptyState);
   const [status, setStatus] = useState<SyncStatus>('idle');
   const [online, setOnline] = useState(true);
-  const [error, setError] = useState<string | null>(configurationError);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const database = useRef<Promise<SqlDatabase> | null>(null);
@@ -274,7 +274,12 @@ export default function App() {
     onDeleteAccount: run(async () => {
       if (!supabase) return;
       const { error: failure } = await supabase.functions.invoke('delete-account', { body: { confirm: true } });
-      if (failure) throw new Error(failure.message);
+      if (failure) {
+        // The function returns a safe, actionable explanation, including partial deletion.
+        const detail = failure.context instanceof Response
+          ? await failure.context.json().catch(() => null) as { error?: unknown } | null : null;
+        throw new Error(typeof detail?.error === 'string' ? detail.error.slice(0,300) : failure.message);
+      }
       await forgetHousehold();
       explicitSignOut.current = true;
       await secureStorage.removeItem('active-person');
