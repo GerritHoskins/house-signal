@@ -20,6 +20,7 @@ import type { HouseSignalActions } from './src/ui/types';
 const emptyState = (): LocalState => ({ snapshot: null, outbox: [], lastSyncedAt: null, accessRevoked: false });
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 const householdKey = (userId: string) => `household.${userId}`;
+const pendingNotice = 'Saved on this phone. Sharing is pending until the server accepts it.';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -61,7 +62,14 @@ export default function App() {
     if (generation !== epoch.current) return;
     const refresh = async () => {
       const next = await nextStore.read();
-      if (generation === epoch.current) setLocal(next);
+      if (generation === epoch.current) {
+        setLocal(next);
+        if (!next.outbox.some(entry => entry.status === 'pending')) {
+          // Accepted history or a visible rejection now describes the outcome.
+          // Do not leave the earlier local-save notice claiming sharing is pending.
+          setNotice(current => current === pendingNotice ? null : current);
+        }
+      }
     };
     await refresh();
     coordinator.current = new SyncCoordinator(nextStore, createRemote(supabase), {
@@ -195,7 +203,7 @@ export default function App() {
     if (!current) throw new Error('Your household is not ready.');
     await current.enqueue(operation);
     setLocal(await current.read());
-    setNotice('Saved on this phone. Sharing is pending until the server accepts it.');
+    setNotice(pendingNotice);
     void coordinator.current?.sync();
   };
   const forgetHousehold = async () => {
