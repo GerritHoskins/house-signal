@@ -198,6 +198,41 @@ final class HouseSignalSmokeTests: XCTestCase {
     }
 
     @MainActor
+    func testCreateDisposableHousehold() throws {
+        try require(ProcessInfo.processInfo.environment["HS_ALLOW_HOSTED_TEST_WRITES"] == "1", "Explicit hosted-test authorization is required.")
+        let email = ProcessInfo.processInfo.environment["HS_SMOKE_EMAIL"] ?? ""
+        try require(!email.isEmpty, "Set the authorized owner email.")
+        let app = try existingApp()
+        try requireSignedInSetup(app)
+        app.terminate()
+        app.launch()
+        try requireSignedInSetup(app)
+        let identity = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Signed in as \(email). ")).firstMatch
+        try require(identity.exists, "The signed-in account does not match the authorized test owner.")
+        let name = app.textFields["Your name in reports"]
+        try reveal(name, in: app)
+        name.tap()
+        name.typeText("Acceptance Owner")
+        name.typeText("\n")
+        try require(name.value as? String == "Acceptance Owner", "Native owner-name entry was not exact.")
+        let household = app.textFields["Household name"]
+        try reveal(household, in: app)
+        try require(household.value as? String == "Our home", "Expected the untouched default household draft.")
+        household.tap()
+        household.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Our home".count))
+        household.typeText("HouseSignal acceptance test")
+        household.typeText("\n")
+        try require(household.value as? String == "HouseSignal acceptance test", "Native household-name entry was not exact.")
+        let create = app.buttons["Create our household"]
+        try reveal(create, in: app)
+        try require(create.isEnabled, "Household creation is disabled.")
+        create.tap()
+        try require(app.staticTexts["A glance at home."].waitForExistence(timeout: 30), "The new household dashboard did not appear.")
+        try require(app.staticTexts["HouseSignal acceptance test"].exists, "Unexpected household after creation.")
+        try safeScreenshot(app, name: "Disposable household created")
+    }
+
+    @MainActor
     func testCreateJoinSelection() throws {
         let app = try existingApp()
         try requireSignedInSetup(app)

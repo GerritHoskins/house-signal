@@ -3,12 +3,6 @@ import { Alert, Text, View } from 'react-native';
 import { Body, Button, Caption, Field, Heading, Panel, styles } from './components';
 import type { HouseSignalViewProps } from './types';
 
-function AuthField({ initialValue, ...props }: Omit<React.ComponentProps<typeof Field>, 'value' | 'defaultValue'> & { initialValue: string }) {
-  // Keep native edits intact while onChangeText updates the submitted form state.
-  const [defaultValue] = useState(initialValue);
-  return <Field {...props} defaultValue={defaultValue} />;
-}
-
 export function AuthScreen(props: HouseSignalViewProps) {
   const [email, setEmail] = useState(props.session?.email ?? '');
   const [code, setCode] = useState('');
@@ -25,10 +19,10 @@ export function AuthScreen(props: HouseSignalViewProps) {
     <Panel>
       <Heading>{sent ? 'Check your email' : recovering ? 'Reconnect your account' : 'Welcome home'}</Heading>
       <Body>{sent ? `Enter the sign-in code sent to ${email.trim()}.` : recovering ? 'Your session has expired. Sign in again to the same account to share your saved reports. They stay on this phone while you reconnect.' : 'Sign in with an email code. No password to remember, and the same method gets you back in later.'}</Body>
-      {!sent ? <AuthField key="email" label="Email address" initialValue={email} onChangeText={setEmail} autoCapitalize="none"
+      {!sent ? <Field key="email" label="Email address" initialValue={email} onChangeText={setEmail} autoCapitalize="none"
         autoCorrect={false} spellCheck={false} smartInsertDelete={false}
         autoComplete="email" keyboardType="email-address" textContentType="emailAddress" editable={!props.busy && !recovering}
-        placeholder="you@example.com" /> : <AuthField key="code" label="Email code" initialValue={code} onChangeText={setCode}
+        placeholder="you@example.com" /> : <Field key="code" label="Email code" initialValue={code} onChangeText={setCode}
           autoCapitalize="none" autoCorrect={false} spellCheck={false} smartInsertDelete={false}
           keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={8}
           editable={!props.busy} placeholder="Your sign-in code" />}
@@ -79,9 +73,9 @@ export function SetupScreen(props: HouseSignalViewProps) {
         <Button title="Create household" tone={mode === 'create' ? 'primary' : 'quiet'} selected={mode === 'create'} disabled={props.busy} onPress={() => setMode('create')} />
         <Button title="Join household" tone={mode === 'join' ? 'primary' : 'quiet'} selected={mode === 'join'} disabled={props.busy} onPress={() => setMode('join')} />
       </View>
-      <Field label="Your name in reports" value={name} onChangeText={setName} maxLength={60} autoComplete="given-name" editable={!props.busy} placeholder="How you are known at home" />
-      {mode === 'create' ? <Field label="Household name" value={householdName} onChangeText={setHouseholdName} maxLength={80} editable={!props.busy} />
-        : <Field label="Invitation code" value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} editable={!props.busy} placeholder="Paste the code you received" hint="Invitations expire after 24 hours and can be used once." />}
+      <Field label="Your name in reports" initialValue={name} onChangeText={setName} maxLength={60} autoComplete="given-name" editable={!props.busy} placeholder="How you are known at home" />
+      {mode === 'create' ? <Field key="household" label="Household name" initialValue={householdName} onChangeText={setHouseholdName} maxLength={80} editable={!props.busy} />
+        : <Field key="invitation" label="Invitation code" initialValue={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} editable={!props.busy} placeholder="Paste the code you received" hint="Invitations expire after 24 hours and can be used once." />}
       <Button title={props.busy ? 'Connecting…' : mode === 'create' ? 'Create our household' : 'Accept invitation'}
         disabled={props.busy || !props.online || props.sessionExpired || !name.trim() || !(mode === 'create' ? householdName.trim() : token.trim())} onPress={() => { void submit(); }} />
       {!props.online ? <Caption>Connect to the internet to set up shared access.</Caption> : null}

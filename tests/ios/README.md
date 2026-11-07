@@ -2,7 +2,7 @@
 
 These XCTest UI tests control the already installed `dev.housesignal.app` Release build. The standalone runner has no app target, app dependency, CocoaPods integration, or npm dependency. Its Debug configuration does not rebuild the app. The generated project references the tracked Swift source directly.
 
-Use an authorized test account without household membership. Tests never sign out, clear app data, create/join a household, or delete anything. Requesting a code sends a real email; the Paste test signs in. Run methods individually, not the entire suite or parallel tests.
+Use an authorized test account without household membership. Tests never sign out, clear app data, join a household, or delete anything. Requesting a code sends a real email; the Paste test signs in. The separately opted-in `testCreateDisposableHousehold` creates a real hosted household using fixed synthetic names; the other methods do not submit household setup. Run methods individually, not the entire suite or parallel tests.
 
 ## Prerequisites
 
@@ -52,8 +52,28 @@ Replace the method suffix for each separately run stage:
 | `testSetupDraftTyping` | Requires authenticated setup. Restarts to obtain an empty local draft, types the complete synthetic display name once and Return, and checks exact equality. Restarts again to discard the draft without submitting the household form. |
 | `testSetupAccessibilityAudit` | Requires authenticated setup and iOS 17+. Runs Apple's unfiltered accessibility audit at the top and bottom of both Create and Join forms, then restores the default form. Does not submit either form or activate account controls. A passing static audit does not establish VoiceOver speech or complete screen-reader usability. |
 | `testCreateJoinSelection` | Requires authenticated setup. Checks native accessibility selected states and the corresponding fields for both choices; captures their visible Selected labels. Restores Create without submitting either form. |
+| `testCreateDisposableHousehold` | Requires explicit authorization for a disposable hosted fixture, generated `HS_ALLOW_HOSTED_TEST_WRITES=1`, and authenticated setup matching `HS_SMOKE_EMAIL`. Restarts, types `Acceptance Owner` once and Return, checks exact native equality, then replaces the untouched `Our home` draft with `HouseSignal acceptance test` and checks exact equality before submitting. Requires the named household dashboard after creation. Creates hosted data; performs no cleanup. |
 
 The request and Paste stages use `activate()` to preserve the existing process between runs. If XCTest/device behavior terminates the app between these stages, stop and inspect the state; do not blindly request additional emails. The request test deliberately refuses an authenticated screen and never signs out to manufacture its starting state.
+
+## Opt in to disposable household creation
+
+Run `testCreateDisposableHousehold` only after authorization to create the synthetic fixture for the configured account and backend. The account must have no household membership. Use the fixed synthetic owner name `Acceptance Owner` and household name `HouseSignal acceptance test`; do not use this method to create a real household. The environment flag is an execution guard, not authorization by itself.
+
+Generate the runner with the opt-in, then run only `testCreateDisposableHousehold` using the command above:
+
+```sh
+HS_ALLOW_HOSTED_TEST_WRITES=1 ruby tests/ios/generate.rb
+```
+
+The generator stores the opt-in in the ignored scheme. Merely unsetting the shell variable does not remove it from an existing scheme. After this method, regenerate without the flag before returning to the ordinary smoke checks:
+
+```sh
+unset HS_ALLOW_HOSTED_TEST_WRITES
+ruby tests/ios/generate.rb
+```
+
+An exact-text failure before the create tap prevents submission. A failure after that tap may still have created the household: inspect current membership before retrying. Record the created fixture's household ID and arrange cleanup restricted to that ID; the harness never deletes it or the owner account. Do not weaken the full-string typing assertions, substitute paste, or introduce slower character-at-a-time entry to make this regression pass.
 
 ## Short-lived code handling
 

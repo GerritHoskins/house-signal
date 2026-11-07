@@ -23,11 +23,13 @@ export function CardEditor({ card, busy, onSave, onClose }: {
   const [description, setDescription] = useState('');
   const [proposals, setProposals] = useState<Omit<CardDraft, 'id'>[] | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
+  const [draftRevision, setDraftRevision] = useState(0);
 
   const applyProposal = (proposal: Omit<CardDraft, 'id'>) => {
     setName(proposal.name); setKind(proposal.kind); setPreset(proposal.preset);
     setActionLabel(proposal.actionLabel); setHours(proposal.freshnessHours?.toString() ?? '');
     setProposals(null); setValidation(null);
+    setDraftRevision(revision => revision + 1);
   };
   const save = async () => {
     const fresh = hours.trim() ? Number(hours.trim()) : null;
@@ -50,7 +52,7 @@ export function CardEditor({ card, busy, onSave, onClose }: {
     {!card ? <Panel>
       <Heading>Need a starting point?</Heading>
       <Body>Describe an activity for a local template suggestion. You choose whether to use it.</Body>
-      <Field label="Activity to track" value={description} onChangeText={setDescription} maxLength={160} editable={!busy} placeholder="For example, watering balcony plants" />
+      <Field label="Activity to track" initialValue={description} onChangeText={setDescription} maxLength={160} editable={!busy} placeholder="For example, watering balcony plants" />
       <Button title="Suggest a card" tone="secondary" disabled={busy || !description.trim()} onPress={() => { setProposals(suggestTemplates(description)); }} />
       {proposals !== null && proposals.length === 0 ? <Caption>No supported template fits. Use a custom event or last-done card below.</Caption> : null}
       {proposals?.map((proposal, index) => <View key={`${proposal.preset}-${index}`} style={styles.stack}>
@@ -59,16 +61,16 @@ export function CardEditor({ card, busy, onSave, onClose }: {
         <Button title={`Use ${proposal.name} as a starting point`} tone="secondary" disabled={busy} onPress={() => applyProposal(proposal)} />
       </View>)}
     </Panel> : null}
-    <Panel>
+    <Panel key={draftRevision}>
       <Heading>Card details</Heading>
-      <Field label="Card name" value={name} onChangeText={setName} maxLength={80} editable={!busy} placeholder="For example, Balcony plants" />
+      <Field label="Card name" initialValue={name} onChangeText={setName} maxLength={80} editable={!busy} placeholder="For example, Balcony plants" />
       {preset === 'custom' && !card ? <>
         <Text style={styles.label}>What does this card record?</Text>
         <Button title="Event — each occurrence matters" tone={kind === 'event' ? 'primary' : 'quiet'} selected={kind === 'event'} disabled={busy} onPress={() => setKind('event')} />
         <Button title="Last done — when it was last reported" tone={kind === 'last_done' ? 'primary' : 'quiet'} selected={kind === 'last_done'} disabled={busy} onPress={() => setKind('last_done')} />
       </> : <Tag text={kind === 'laundry' ? 'Laundry lifecycle' : kind === 'last_done' ? 'Last-done reports' : 'Event reports'} />}
-      {kind !== 'laundry' ? <Field label="Report button label" value={actionLabel} onChangeText={setActionLabel} maxLength={40} editable={!busy} placeholder="Report watered" hint="A tap will record an explicit report with your name and the current time." /> : <Body>Each cycle has three reports: started, cycle finished, and removed. Time passing never moves it forward.</Body>}
-      <Field label="Mark reports as old after (hours)" value={hours} onChangeText={setHours} keyboardType="number-pad" maxLength={4} editable={!busy}
+      {kind !== 'laundry' ? <Field label="Report button label" initialValue={actionLabel} onChangeText={setActionLabel} maxLength={40} editable={!busy} placeholder="Report watered" hint="A tap will record an explicit report with your name and the current time." /> : <Body>Each cycle has three reports: started, cycle finished, and removed. Time passing never moves it forward.</Body>}
+      <Field label="Mark reports as old after (hours)" initialValue={hours} onChangeText={setHours} keyboardType="number-pad" maxLength={4} editable={!busy}
         placeholder="Optional, for example 72" hint="Your chosen interval only labels an old report. It does not send reminders or record activity." />
       {validation ? <Text accessibilityRole="alert" style={styles.errorText}>{validation}</Text> : null}
       <Button title={busy ? 'Saving…' : card ? 'Save card changes' : 'Confirm and create card'} disabled={busy} onPress={() => { void save(); }} />

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 export const colors = {
@@ -18,11 +18,15 @@ export function Button({ title, onPress, disabled = false, selected, tone = 'pri
   </Pressable>;
 }
 
-export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
+export function Field({ label, hint, initialValue, ...props }: Omit<TextInputProps, 'value' | 'defaultValue'> & {
+  label: string; hint?: string; initialValue: string;
+}) {
+  // Native owns live edits; change the field's key when replacing its draft.
+  const [defaultValue] = useState(initialValue);
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
     <TextInput accessibilityLabel={label} accessibilityHint={hint} placeholderTextColor={colors.muted}
-      {...props} style={[styles.input, props.multiline && styles.multiline, props.style]} />
+      {...props} defaultValue={defaultValue} style={[styles.input, props.multiline && styles.multiline, props.style]} />
     {hint ? <Text style={styles.caption}>{hint}</Text> : null}
   </View>;
 }

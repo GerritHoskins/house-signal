@@ -66,5 +66,10 @@ variables = scheme.test_action.xml_element.add_element('EnvironmentVariables')
 variables.add_element('EnvironmentVariable', {
   'key' => 'HS_SMOKE_EMAIL', 'value' => email, 'isEnabled' => 'YES'
 })
+if ENV['HS_ALLOW_HOSTED_TEST_WRITES'] == '1'
+  variables.add_element('EnvironmentVariable', {
+    'key' => 'HS_ALLOW_HOSTED_TEST_WRITES', 'value' => '1', 'isEnabled' => 'YES'
+  })
+end
 scheme.save_as(project.path, 'HouseSignalSmoke', true)
 puts 'Generated .local/ios-smoke/HouseSignalSmoke.xcodeproj (runner only).'
