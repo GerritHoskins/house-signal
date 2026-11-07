@@ -1,0 +1,29 @@
+# Implementation contract
+
+Shared DTOs live in `src/domain/types.ts`. All wire JSON uses those camelCase names. UUID identifiers are created on the device using expo-crypto. SQL accepts operation JSON as `p_operation`, derives identity from auth.uid(), and never accepts actor fields. Server time and client event time stay separate. Accepted order uses household revision; eventAt is a label, never the synchronization cursor.
+
+RPC API (all require an authenticated user):
+
+- `hs_current_household()` returns household UUID or null.
+- `hs_create_household(p_name text, p_display_name text)` returns household UUID.
+- `hs_create_invite(p_household_id uuid)` returns Invitation (24 hour lifetime).
+- `hs_revoke_invites(p_household_id uuid)` returns void.
+- `hs_accept_invite(p_token text, p_display_name text)` returns household UUID.
+- `hs_apply_operation(p_operation jsonb)` returns OperationResult.
+- `hs_snapshot(p_household_id uuid, p_cursor bigint default 0)` returns Snapshot. Always returns a complete authorized snapshot under the household lock, making expired cursors and deletion safe without retained delta logs.
+- `hs_remove_member(p_household_id uuid, p_member_id uuid)` returns void. Owner may remove the second member; member may remove self. Sole owner must delete household instead of leaving it ownerless.
+- `hs_delete_household(p_household_id uuid)` returns void, owner only.
+- `hs_export(p_household_id uuid)` returns Snapshot, without operation receipts or invitation secrets.
+- Edge function `delete-account`, authenticated POST, erases user through Auth admin after invoking a service-only cleanup RPC. An owner must delete the household first. Member activity attribution becomes 'Deleted member' and actorId null; report facts and correction references remain shared.
+
+The Realtime signal is `public.households` filtered by id; RLS checks live membership. It contains no record content. Reconnect/foreground/periodic pull rechecks membership even when no signal arrives. Authorization loss uses code `42501`; invalid session is surfaced distinctly from transport failures.
+
+Cards support creation and editing. kind and preset cannot change after creation. expectedRevision enforces concurrent edit checks. Freshness 1..8760 hours or null. Names and labels are trimmed, bounded to 80 and 40 characters. No comments or manual time controls.
+
+Reports on event/last_done cards use action done, cycleId null. Laundry uses started -> finished -> removed; started after idle/removed creates a new UUID cycle. Every transition requires current card revision and correct cycle. Incompatible reports are retained as conflict activities and receipts without changing the lifecycle. resolve appends dismissed referencing a conflict. User can then deliberately submit a new report against the current lifecycle. correct appends corrected referencing an accepted report; event reports can be undone individually, laundry only in reverse accepted order so undo cannot invalidate dependent transitions. Corrections themselves cannot be corrected. Both members can correct shared reports.
+
+Retries retain IDs and payloads forever within household lifetime. Receipts are checked after live membership, serialized by household lock. Different payload with same ID is rejected; distinct IDs remain distinct. Conflict writes also advance household revision. Snapshot, receipts, accepted records and cursor are transactionally consistent.
+
+Local data is scoped to user ID and household. SQLite stores a snapshot plus an outbox; a pending report is the outbox record itself, written atomically. Local acknowledgement means queued, never shared acceptance. Apply snapshot plus cursor and successful acknowledgement cleanup in one transaction. Sign-out removes local data and session; revocation removes shared snapshot and marks queued actions rejected. An offline cached copy cannot be remotely erased before reconnect. OS sandbox/file encryption is the baseline; no promise of protection on an unlocked/rooted device. Backups are disabled on Android.
+
+Use email OTP (code verification, no password recovery requirement), SecureStore chunked storage, no embedded administrative keys. Curated keyword template suggestions remain local and only produce CardConfig proposals after explicit confirmation. No hosted project provisioning, paid builds or distribution changes occur without supplied environment/access.
