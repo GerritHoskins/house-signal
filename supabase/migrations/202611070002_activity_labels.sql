@@ -174,4 +174,3 @@ begin
   return jsonb_build_object('household',jsonb_build_object('id',v_house.id,'name',v_house.name,'ownerId',v_house.owner_id,'revision',v_house.revision),
     'members',v_members,'cards',v_cards,'activities',v_activities,'cursor',v_house.revision,'serverTime',clock_timestamp());
 end $$;
-
