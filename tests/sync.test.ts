@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LocalStore } from '../src/storage/localStore';
+import { LocalStore, type SqlDatabase, type SqlValue } from '../src/storage/localStore';
 import { SyncCoordinator, SyncError, type SyncRemote, type SyncStatus } from '../src/sync/coordinator';
 import type { OperationResult } from '../src/domain/types';
 import { activity, ids, nodeDatabase, operation, snapshot } from './storage-helper';
 
 const scope = { userId: ids.user, householdId: ids.household };
+const storageFailureMessage = 'Saved data could not be accessed. Synchronization stopped. Try syncing again.';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
 
 test('server failure is visible and preserves the cached snapshot and pending queue', async () => {
   const db = nodeDatabase();
@@ -196,5 +204,131 @@ test('failure after uploads but before final snapshot retains operations for ide
     await sync.sync();
     assert.equal((await store.read()).outbox.length, 1);
     assert.equal((await store.read()).snapshot?.cursor, 1);
+  } finally { await db.close(); }
+});
+
+test('persistent token-read failure reports an owned storage error and leaves durable reports retryable', async () => {
+  const raw = nodeDatabase();
+  let unreadable = false;
+  const db: SqlDatabase = { ...raw, getFirst: async <T>(sql: string, params?: readonly SqlValue[]) => {
+    if (unreadable) throw new Error('Synthetic token read failed');
+    return raw.getFirst<T>(sql, params);
+  } };
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot());
+    await store.enqueue(operation());
+    const original = await store.read();
+    let failPull = true;
+    let accepted = false;
+    const submitted: string[] = [];
+    const statuses: [SyncStatus, string?][] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => {
+        if (failPull) { unreadable = true; throw new SyncError('network', 'Synthetic interrupted connection'); }
+        return accepted ? snapshot(2, [activity()]) : snapshot();
+      },
+      apply: async op => {
+        submitted.push(op.id); accepted = true;
+        return { operationId: op.id, status: 'accepted', revision: 2, reason: null };
+      },
+    }, { isCurrent: () => true, onStatus: (status, detail) => statuses.push([status, detail]) });
+    await sync.sync();
+    assert.deepEqual(statuses.at(-1), ['error', storageFailureMessage]);
+    assert.deepEqual(await store.read(), original);
+    assert.deepEqual(submitted, []);
+    unreadable = false; failPull = false;
+    await sync.sync();
+    assert.equal(statuses.at(-1)?.[0], 'idle');
+    assert.deepEqual(submitted, [ids.operation]);
+    assert.equal((await store.read()).outbox.length, 0);
+    assert.equal((await store.read()).snapshot?.activities.length, 1);
+  } finally { await db.close(); }
+});
+
+test('failed recovery validation cannot notify a retired generation or modify the replacement account', async () => {
+  const raw = nodeDatabase();
+  const guardStarted = deferred<void>();
+  const failedGuard = deferred<never>();
+  let failGuard = false;
+  const db: SqlDatabase = { ...raw, getFirst: async <T>(sql: string, params?: readonly SqlValue[]) => {
+    if (failGuard) { guardStarted.resolve(); return failedGuard.promise; }
+    return raw.getFirst<T>(sql, params);
+  } };
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.enqueue(operation());
+    let activeStore = store;
+    let epoch = 1;
+    const generation = epoch;
+    const statuses: SyncStatus[] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => { failGuard = true; throw new SyncError('network', 'Synthetic interrupted connection'); },
+      apply: async () => { throw new Error('Retired scope must not upload'); },
+    }, { isCurrent: () => generation === epoch && activeStore === store, onStatus: status => statuses.push(status) });
+    const flight = sync.sync();
+    await guardStarted.promise;
+    epoch++;
+    activeStore = await LocalStore.open(db, { ...scope, userId: ids.other });
+    await activeStore.enqueue(operation('replacement-account-operation'));
+    const replacement = await activeStore.read();
+    failedGuard.reject(new Error('Synthetic token read failed after account replacement'));
+    await flight;
+    assert.deepEqual(statuses, ['syncing']);
+    assert.deepEqual(await activeStore.read(), replacement);
+  } finally { await db.close(); }
+});
+
+test('stop during a successful asynchronous token read prevents any later status or network work', async () => {
+  const raw = nodeDatabase();
+  const guardStarted = deferred<void>();
+  const guardResult = deferred<void>();
+  let pause = false;
+  const db: SqlDatabase = { ...raw, getFirst: async <T>(sql: string, params?: readonly SqlValue[]) => {
+    const result = await raw.getFirst<T>(sql, params);
+    if (pause) { guardStarted.resolve(); await guardResult.promise; }
+    return result;
+  } };
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.enqueue(operation());
+    pause = true;
+    const statuses: SyncStatus[] = [];
+    let pulls = 0;
+    const sync = new SyncCoordinator(store, {
+      pull: async () => { pulls++; return snapshot(); },
+      apply: async () => { throw new Error('Stopped scope must not upload'); },
+    }, { isCurrent: () => true, onStatus: status => statuses.push(status) });
+    const flight = sync.sync();
+    await guardStarted.promise;
+    sync.stop();
+    guardResult.resolve();
+    await flight;
+    assert.deepEqual(statuses, []);
+    assert.equal(pulls, 0);
+    assert.equal((await store.read()).outbox[0]?.status, 'pending');
+  } finally { await db.close(); }
+});
+
+test('revocation cleanup storage failure rolls back and reports error without claiming cached data was cleared', async () => {
+  let failCleanup = false;
+  const db = nodeDatabase(':memory:', sql => {
+    if (failCleanup && sql.startsWith('UPDATE hs_outbox SET status=')) throw new Error('Synthetic revocation write failed');
+  });
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot());
+    await store.enqueue(operation());
+    const original = await store.read();
+    const statuses: [SyncStatus, string?][] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => { failCleanup = true; throw new SyncError('revoked', 'Membership removed'); },
+      apply: async () => { throw new Error('Revoked scope must not upload'); },
+    }, { isCurrent: () => true, onStatus: (status, detail) => statuses.push([status, detail]) });
+    await sync.sync();
+    assert.deepEqual(statuses.at(-1), ['error', storageFailureMessage]);
+    assert.equal(statuses.some(([status]) => status === 'revoked'), false);
+    assert.deepEqual(await store.read(), original);
+    failCleanup = false;
   } finally { await db.close(); }
 });

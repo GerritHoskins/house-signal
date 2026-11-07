@@ -65,6 +65,7 @@ export default function App() {
     };
     await refresh();
     coordinator.current = new SyncCoordinator(nextStore, createRemote(supabase), {
+      isCurrent: () => generation === epoch.current && store.current === nextStore,
       onChange: refresh,
       onStatus: (next, detail) => {
         if (generation !== epoch.current) return;
