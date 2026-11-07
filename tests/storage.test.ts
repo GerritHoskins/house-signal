@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { clearAllLocalData, LocalStore } from '../src/storage/localStore';
+import { activity, ids, nodeDatabase, operation, snapshot } from './storage-helper';
+
+const scope = { userId: ids.user, householdId: ids.household };
+
+test('queued operations and snapshot survive closing and reopening a real SQLite database', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'house-signal-storage-'));
+  const file = join(dir, 'test.sqlite');
+  let db = nodeDatabase(file);
+  try {
+    let store = await LocalStore.open(db, scope);
+    await store.enqueue(operation());
+    await store.applySnapshot(snapshot());
+    await db.close();
+    db = nodeDatabase(file);
+    store = await LocalStore.open(db, scope);
+    const state = await store.read();
+    assert.equal(state.outbox[0]?.operation.id, ids.operation);
+    assert.equal(state.outbox[0]?.status, 'pending');
+    assert.equal(state.snapshot?.cursor, 1);
+    assert.equal(state.lastSyncedAt, snapshot().serverTime);
+  } finally { await db.close(); await rm(dir, { recursive: true }); }
+});
+
+test('snapshot, cursor, and acknowledgement roll back together on interruption', async () => {
+  let fail = false;
+  const db = nodeDatabase(':memory:', sql => {
+    if (fail && sql.startsWith('DELETE FROM hs_outbox WHERE')) throw new Error('simulated interruption');
+  });
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot());
+    await store.enqueue(operation());
+    fail = true;
+    await assert.rejects(store.applySnapshot(snapshot(2, [activity()]), [
+      { operationId: ids.operation, status: 'accepted', revision: 2, reason: null },
+    ]), /interruption/);
+    const state = await store.read();
+    assert.equal(state.snapshot?.cursor, 1);
+    assert.equal(state.snapshot?.activities.length, 0);
+    assert.equal(state.outbox.length, 1);
+    fail = false;
+    await store.applySnapshot(snapshot(2, [activity()]), [
+      { operationId: ids.operation, status: 'accepted', revision: 2, reason: null },
+    ]);
+    assert.equal((await store.read()).outbox.length, 0);
+  } finally { await db.close(); }
+});
+
+test('failed local persistence cannot acknowledge or leave an orphan pending report', async () => {
+  const db = nodeDatabase(':memory:', sql => {
+    if (sql.startsWith('INSERT INTO hs_outbox')) throw new Error('disk full');
+  });
+  try {
+    const store = await LocalStore.open(db, scope);
+    await assert.rejects(store.enqueue(operation()), /disk full/);
+    assert.equal((await store.read()).outbox.length, 0);
+  } finally { await db.close(); }
+});
+
+test('repeated local operation IDs are stable and payload reuse is rejected', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.enqueue(operation());
+    await store.enqueue(operation());
+    assert.equal((await store.read()).outbox.length, 1);
+    const altered = operation();
+    altered.payload.cardId = 'another-card';
+    await assert.rejects(store.enqueue(altered), /different action/);
+  } finally { await db.close(); }
+});
+
+test('account changes and sign-out fence late responses from restoring previous data', async () => {
+  const db = nodeDatabase();
+  try {
+    const previous = await LocalStore.open(db, scope);
+    const token = previous.captureToken();
+    await previous.enqueue(operation());
+    const other = await LocalStore.open(db, { ...scope, userId: ids.other });
+    assert.equal((await other.read()).outbox.length, 0);
+    assert.equal(await previous.applySnapshot(snapshot(), [], token), false);
+    await assert.rejects(previous.enqueue(operation()), /session has changed/);
+    const current = await LocalStore.open(db, scope);
+    const currentToken = current.captureToken();
+    await current.applySnapshot(snapshot());
+    await clearAllLocalData(db);
+    assert.equal(await current.applySnapshot(snapshot(), [], currentToken), false);
+    assert.equal((await current.read()).snapshot, null);
+    assert.equal((await db.getFirst<{ scope: string }>('SELECT scope FROM hs_meta WHERE id=1'))?.scope, '');
+  } finally { await db.close(); }
+});
+
+test('revocation removes shared history, rejects queued actions, and fences prior responses', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot());
+    await store.enqueue(operation());
+    const token = store.captureToken();
+    await store.markRevoked();
+    assert.equal(await store.applySnapshot(snapshot(2), [], token), false);
+    const state = await store.read();
+    assert.equal(state.accessRevoked, true);
+    assert.equal(state.snapshot, null);
+    assert.equal(state.outbox[0]?.status, 'rejected');
+    await assert.rejects(store.enqueue(operation('new-operation')), /access was removed/);
+  } finally { await db.close(); }
+});
+
+test('snapshots reject unauthorized scope and never roll back to an older cursor', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot(4));
+    assert.equal(await store.applySnapshot(snapshot(3)), false);
+    await assert.rejects(store.applySnapshot({ ...snapshot(5), members: [] }), /authorize/);
+    assert.equal((await store.read()).snapshot?.cursor, 4);
+  } finally { await db.close(); }
+});
+
+test('a disposed synchronization request rolls back a snapshot already being applied', async () => {
+  let active = true;
+  const db = nodeDatabase(':memory:', sql => {
+    if (sql.startsWith('INSERT INTO hs_snapshot')) active = false;
+  });
+  try {
+    const store = await LocalStore.open(db, scope);
+    assert.equal(await store.applySnapshot(snapshot(), [], store.captureToken(), () => active), false);
+    assert.equal((await store.read()).snapshot, null);
+  } finally { await db.close(); }
+});
+
+test('a disposed revocation response cannot erase a still-active session', async () => {
+  let active = true;
+  let interrupt = false;
+  const db = nodeDatabase(':memory:', sql => {
+    if (interrupt && sql.startsWith('UPDATE hs_outbox SET status=')) active = false;
+  });
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot());
+    await store.enqueue(operation());
+    interrupt = true;
+    await store.markRevoked('Late response', store.captureToken(), () => active);
+    const state = await store.read();
+    assert.equal(state.accessRevoked, false);
+    assert.equal(state.snapshot?.cursor, 1);
+    assert.equal(state.outbox[0]?.status, 'pending');
+  } finally { await db.close(); }
+});
+
+test('newer local schemas are refused without downgrading or deleting queued reports', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.enqueue(operation());
+    await db.exec('PRAGMA user_version=2');
+    await assert.rejects(LocalStore.open(db, scope), /newer app/);
+    assert.equal((await store.read()).outbox.length, 1);
+    assert.equal((await db.getFirst<{ user_version: number }>('PRAGMA user_version'))?.user_version, 2);
+  } finally { await db.close(); }
+});

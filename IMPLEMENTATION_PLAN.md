@@ -1,5 +1,7 @@
 # HouseSignal — private implementation plan
 
+> Implementation was explicitly authorized on 2026-11-07, together with a private GitHub repository, commits, and pushes. Historical planning-only statements below are superseded by that request. Selected/excluded scope remains unchanged. See `docs/VERIFICATION.md` for actual evidence and remaining acceptance gates.
+
 Scope selected on **2026-11-07** through the interactive planner. This document records **29 kept items** and **17 excluded items**. It authorizes planning only; application implementation has not started.
 
 Stack confirmed on **2026-11-07**: **React Native + Expo + SQLite + Supabase**, using TypeScript. This decision updates the plan only; do not start implementation yet.

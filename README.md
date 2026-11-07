@@ -1,67 +1,60 @@
 # HouseSignal
 
-A private household status board: see what was last reported, who recorded it, and how fresh that information is.
+A private household activity board for two adults on iPhone and Android. Reports say what someone recorded, who recorded it, and when. They never prove a physical condition.
 
-## Project direction
+Built with Expo 58, React Native, TypeScript, SQLite, and Supabase. This private repository contains the app, database migrations, account-deletion function, tests, and private-build profiles. Hosted deployment and real two-phone acceptance remain required before household use; see [verification](docs/VERIFICATION.md).
 
-Decision recorded on 2026-11-06: start as a private personal project. The working name remains **HouseSignal**.
+## Run locally
 
-- Intended use: the owner's household, initially two adults.
-- Confirmed platform requirement: iPhone and Android must work together in the same household.
-- Commercial research is background context. Interviews, payment experiments, branding work, and a public launch are not prerequisites for this private version.
-- Source stays local for now. No remote repository or private distribution channel has been selected, and no backend or build service has been provisioned.
-- Stack selected on 2026-11-07: React Native + Expo + TypeScript, SQLite on each phone, and Supabase Postgres/Auth for shared data and identity. Hosted Supabase is the planning baseline; project, region, and service plan remain open.
+Use Node 24.3+ (tests use `node:sqlite`; validated with Node 26), npm, and Android SDK/JDK 21 or macOS/Xcode for iOS.
 
-## First implementation milestone
+```powershell
+npm ci
+Copy-Item .env.example .env
+# Set the HTTPS project URL and publishable key in .env.
+npm run check
+npm run android
+```
 
-Two people on different phone platforms can record and read the same household activity, with a trustworthy history and visible synchronization status.
+On macOS, use `npm run ios`. For an installed development client, `npm start` starts Metro. An unconfigured build opens a setup-required screen; it never substitutes fake household data. Only the public project URL and publishable key belong in the mobile environment. Never commit service-role keys, signing secrets, personal records, or exports.
 
-Selected core scope (2026-11-07; full sequence and acceptance criteria in [the implementation plan](IMPLEMENTATION_PLAN.md)):
+Apply migrations and configure email-code sign-in using [backend setup](supabase/README.md). Supabase email templates must include `{{ .Token }}`. A fresh email code also recovers an existing account. No passwords or browser redirects are required. Installation and startup do not provision hosted resources.
 
-1. One household with an invite-only second adult.
-2. A small shared dashboard with named activity cards.
-3. One-tap event recording with actor and event time.
-4. Last-reported information that distinguishes an unknown condition from an old report.
-5. Per-card history, correction, and reversal of mistaken records.
-6. Live updates while connected and durable queued records while offline.
-7. Household access checks, membership removal, and a way to export or delete data.
-8. Custom activity cards and suggested card templates with explicit confirmation.
-9. Accessible interaction, private installation/updates, and reliability checks on both phone platforms.
+## Included flows
 
-The selected presets are laundry, plants, and trash/recycling, alongside custom event or last-done cards. The dog feeding/walking preset is excluded.
+- Email-code identity and secure sessions; household creation and single-use, expiring invitations.
+- Custom event/last-done cards, laundry cycles, plants, and trash/recycling. Local template suggestions require review and confirmation.
+- One-tap reports, paginated per-card history, corrective records, and explicit resolution of incompatible laundry reports.
+- Durable offline queue; pending/rejected/accepted states; report time separate from acceptance time; explicit missing/outdated information.
+- Foreground, reconnect, periodic and Realtime-triggered catch-up; retry receipts; transactional snapshots and authorization.
+- Owner-managed invitations/removal, leaving, authorized JSON export, household deletion, and account deletion with anonymized shared attribution.
+- Wrapping text, text state labels, screen-reader labels/announcements, and comfortable touch targets. Real VoiceOver/TalkBack verification remains required.
 
-## What a card means
+## Rules and limits
 
-| Kind | Example | Meaning |
-| --- | --- | --- |
-| Event | Recycling taken out at 08:15 by Alex | Someone reported taking it out. The app cannot verify it physically. |
-| Lifecycle | Laundry started; completion not reported | Each transition needs a report. A timer never marks the cycle complete. |
-| Last done | Plants watered six days ago | The recorded elapsed time, without an assessment of plant health. |
+Both adults may create cards, record, correct shared reports, and export. Only the owner invites/removes the other adult or deletes the household. The owner must delete the household before deleting their own account. Member account deletion removes access and anonymizes contributions; shared facts/correction links remain. Leaving does not delete an account or anonymize history.
 
-Show event time separately from recording/synchronization time when they differ. Offline information must remain visibly provisional or potentially outdated.
+SQLite is scoped to the person/household and relies on the app sandbox and device encryption, without additional SQLCipher encryption. Android backup is disabled. Credentials are chunked in SecureStore with device-only iOS keychain access. Explicit sign-out clears the local queue/snapshot after a loss warning. Expiry preserves them for recovery. Removal clears accepted cached records and rejects queued actions on reconnect. Permanently offline copies and shared exports cannot be remotely recalled.
 
-Retries must not duplicate an event. Separate reports must remain separate unless a person corrects them. Conflicting lifecycle updates must be visible rather than silently treated as physical truth.
+History is ordered by acceptance revision; phone event time is shown separately and may disagree with the clock. Laundry transitions require explicit reports. Laundry corrections undo the latest effective transition first; undo dependencies before older transitions. Conflicts stay visible until dismissed, after which a person can deliberately report against the current cycle. One laundry transition per card can be pending at a time; multiple independent event/last-done reports can be queued offline.
 
-## Excluded from the selected plan
+Snapshots fetch complete household history and paginate its local display. This deletion-safe design targets a small private household; larger histories need measured server pagination. Receipts last for the household lifetime. Provider backup retention depends on the chosen service configuration.
 
-- Comments, manual backdating/time edits, the dog preset, and manually confirmed condition cards.
-- Backup/restore work and a private diagnostics feature.
-- Reminders, widgets, phone shortcuts, NFC stickers, and voice capture.
-- Possible-duplicate warnings, AI text interpretation, natural-language history questions, and suggested freshness intervals.
-- Temporary guest access and smart-home integrations.
+Excluded features in [the plan](IMPLEMENTATION_PLAN.md) remain excluded, including comments, backdating, pet presets, reminders, sensors and AI capture/query. Templates run locally without sending descriptions to a model.
 
-These are removals, not a deferred roadmap. Suggested card templates remain selected: propose a supported configuration for the user to confirm, without creating activity records. The suggestion mechanism/provider is undecided; AI is not required for core recording or synchronization.
+## Builds and structure
 
-## Boundaries
+`eas.json` defines development, standalone internal preview, and production profiles. See [delivery](docs/DELIVERY.md) for Android APK/iOS registered-device distribution and signing prerequisites. Profiles are configuration, not evidence of installed releases. No EAS project, paid cloud build, store upload, or hosted deployment was created.
 
-The initial project excludes chore scores, rewards, surveillance, children's accounts, medication-administration decisions, and door/security automation.
+| Path | Responsibility |
+| --- | --- |
+| `App.tsx` | Session, lifecycle, native integrations and actions |
+| `src/ui/` | Mobile screens and confirmations |
+| `src/domain/` | Card semantics, projections, freshness and templates |
+| `src/storage/` | Transactional SQLite queue, scope and response fencing |
+| `src/sync/`, `src/remote/` | Sync coordination and Supabase transport |
+| `src/auth/` | Secure credential storage and Auth client |
+| `supabase/` | Authorized RPCs/RLS, deletion and database tests |
+| `tests/` | Domain, SQLite, sync, storage and transport regressions |
 
-Private use still requires clear sharing, authorized access, and honest status information. Do not commit credentials or household records.
-
-## Technical status
-
-Application implementation has not started and is not authorized by the stack decision. The chosen architecture uses `expo-sqlite` for local records and a durable outbox, Supabase RPCs/RLS for accepted shared operations and permissions, and Realtime notifications to trigger reliable catch-up. Expo Build/EAS is the planned cloud-build route. Exact versions, sign-in method, minimum OS versions, project configuration, and private installation method remain undecided.
-
-The [implementation plan](IMPLEMENTATION_PLAN.md) contains 29 selected items totaling a rough 30.5–57.5 person-days, excluding integration contingency, learning, hardware access, fees, and external distribution waiting time. This unchanged scope-selection baseline has not yet been recalibrated for the chosen stack and is not a calendar commitment.
-
-The first technical slice should prove a shared card on an actual iPhone and Android phone, including an offline record, reconnect, repeated retry, and correction. Choose the smallest architecture that supports that slice; a general event-sourcing framework is not a requirement.
+See [the contract](docs/CONTRACT.md) for wire formats/product decisions and [verification](docs/VERIFICATION.md) for results and outstanding checks.

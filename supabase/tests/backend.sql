@@ -1,0 +1,176 @@
+-- Run against a disposable local Supabase database with psql -v ON_ERROR_STOP=1.
+-- Every fixture and mutation is rolled back. This is intentionally behavioral:
+-- authorization, retry identity, conflict preservation and deletion are exercised.
+begin;
+create function pg_temp.assert_true(value boolean, message text) returns void language plpgsql as $$
+begin if value is distinct from true then raise exception 'ASSERTION FAILED: %', message; end if; end $$;
+create function pg_temp.expect_denied(statement text) returns void language plpgsql as $$
+begin
+  begin execute statement;
+  exception when insufficient_privilege then return;
+  end;
+  raise exception 'Expected access denial: %', statement;
+end $$;
+create function pg_temp.expect_invalid(statement text) returns void language plpgsql as $$
+begin
+  begin execute statement;
+  exception when invalid_parameter_value then return;
+  end;
+  raise exception 'Expected input rejection: %', statement;
+end $$;
+
+insert into auth.users(id,email) values
+ ('10000000-0000-4000-8000-000000000001','owner@house-signal.invalid'),
+ ('10000000-0000-4000-8000-000000000002','member@house-signal.invalid'),
+ ('10000000-0000-4000-8000-000000000003','outsider@house-signal.invalid');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select set_config('test.house', public.hs_create_household('Test home','Owner')::text,true);
+select set_config('test.invite',public.hs_create_invite(current_setting('test.house')::uuid)::text,true);
+select pg_temp.assert_true((select count(*) = 1 from private.invitations), 'invitation is stored');
+select pg_temp.assert_true((select octet_length(token_hash) = 32 from private.invitations limit 1), 'invitation stores hash only');
+
+-- Anonymous users cannot call RPCs; outsiders cannot read tables or guess IDs.
+set local role anon;
+select pg_temp.expect_denied('select public.hs_snapshot(''' || current_setting('test.house') || ''')');
+reset role;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+set local role authenticated;
+select pg_temp.assert_true((select count(*) = 0 from public.households), 'RLS hides other households');
+select pg_temp.assert_true((select count(*) = 0 from public.household_members), 'RLS hides other members');
+select pg_temp.expect_denied('select public.hs_snapshot(''' || current_setting('test.house') || ''')');
+select pg_temp.expect_denied('select public.hs_prepare_account_deletion(''10000000-0000-4000-8000-000000000001'')');
+select pg_temp.expect_denied('select * from private.invitations');
+select pg_temp.expect_denied('insert into public.households(name,owner_id) values (''bypass'',''10000000-0000-4000-8000-000000000003'')');
+reset role;
+
+-- Valid one-time invite, member limit, expiry, revocation and throttling.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select pg_temp.assert_true(public.hs_accept_invite(current_setting('test.invite')::jsonb->>'token','Member') = current_setting('test.house')::uuid, 'second adult can join');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+select pg_temp.assert_true(public.hs_accept_invite(current_setting('test.invite')::jsonb->>'token','Third') is null, 'consumed invite cannot be reused');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select pg_temp.expect_invalid('select public.hs_create_invite(''' || current_setting('test.house') || ''')');
+select pg_temp.assert_true(jsonb_array_length(public.hs_snapshot(current_setting('test.house')::uuid)->'members') = 2, 'snapshot includes two adults');
+
+-- Immutable receipt and explicit, distinct reports.
+select set_config('test.cardop',jsonb_build_object('id','20000000-0000-4000-8000-000000000001','householdId',current_setting('test.house'),
+ 'kind','card.upsert','payload',jsonb_build_object('id','30000000-0000-4000-8000-000000000001','name','Plants','kind','last_done','preset','plants','actionLabel','Watered','freshnessHours',72,'expectedRevision',null))::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.cardop')::jsonb)->>'status' = 'accepted','create card');
+select set_config('test.report',jsonb_build_object('id','20000000-0000-4000-8000-000000000002','householdId',current_setting('test.house'),
+ 'kind','report','payload',jsonb_build_object('cardId','30000000-0000-4000-8000-000000000001','action','done','eventAt','2026-11-07T09:00:00Z','cycleId',null,'expectedRevision',null))::text,true);
+select set_config('test.receipt',public.hs_apply_operation(current_setting('test.report')::jsonb)::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.report')::jsonb) = current_setting('test.receipt')::jsonb,'retry returns existing receipt');
+select pg_temp.assert_true((select count(*) = 1 from public.activities),'retry does not duplicate');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(current_setting('test.report')::jsonb,'{payload,eventAt}','"2026-11-07T10:00:00Z"'))->>'status' = 'rejected','changed payload rejected');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(current_setting('test.report')::jsonb,'{id}','"20000000-0000-4000-8000-000000000003"'))->>'status' = 'accepted','distinct report preserved');
+select pg_temp.assert_true((select count(*) = 2 from public.activities),'distinct reports remain separate');
+select pg_temp.assert_true((select bool_and(actor_id = '10000000-0000-4000-8000-000000000001') from public.activities),'actor derived from auth');
+select pg_temp.expect_invalid('select public.hs_apply_operation(''' || (current_setting('test.report')::jsonb || '{"actorId":"spoof"}'::jsonb)::text || '''::jsonb)');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.report')::jsonb,'{id}','"20000000-0000-4000-8000-000000000013"'),'{payload,eventAt}','"not-a-date"'))->>'status' = 'rejected','malformed timestamp is a durable rejection');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.cardop')::jsonb,'{id}','"20000000-0000-4000-8000-000000000014"'),'{payload,preset}','"pet"'))->>'status' = 'rejected','excluded or unsupported presets rejected');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.cardop')::jsonb,'{id}','"20000000-0000-4000-8000-000000000015"'),'{payload,freshnessHours}','0'))->>'status' = 'rejected','freshness interval validated by server');
+
+-- Correction retains the target and attributes the corrective record.
+select set_config('test.target',(select id::text from public.activities where operation_id = '20000000-0000-4000-8000-000000000002'),true);
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.report')::jsonb)->>'status' = 'rejected','another actor cannot claim an existing receipt');
+select set_config('test.correct',jsonb_build_object('id','20000000-0000-4000-8000-000000000004','householdId',current_setting('test.house'),
+ 'kind','correct','payload',jsonb_build_object('cardId','30000000-0000-4000-8000-000000000001','targetId',current_setting('test.target'),'eventAt','2026-11-07T10:01:00Z','expectedRevision',null))::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.correct')::jsonb)->>'status' = 'accepted','member can correct shared report');
+select pg_temp.assert_true((select count(*) = 3 from public.activities),'correction retains original');
+select pg_temp.assert_true((select actor_id = '10000000-0000-4000-8000-000000000002' from public.activities where action = 'corrected'),'correction attribution');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(current_setting('test.correct')::jsonb,'{id}','"20000000-0000-4000-8000-000000000005"'))->>'status' = 'rejected','double correction rejected');
+
+-- Laundry stale attempts persist as conflicts without advancing lifecycle.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_build_object('id','20000000-0000-4000-8000-000000000006','householdId',current_setting('test.house'),
+ 'kind','card.upsert','payload',jsonb_build_object('id','30000000-0000-4000-8000-000000000002','name','Laundry','kind','laundry','preset','laundry','actionLabel','Report','freshnessHours',null,'expectedRevision',null)))->>'status' = 'accepted','create laundry');
+select set_config('test.start',jsonb_build_object('id','20000000-0000-4000-8000-000000000007','householdId',current_setting('test.house'),'kind','report','payload',jsonb_build_object(
+ 'cardId','30000000-0000-4000-8000-000000000002','action','started','eventAt','2026-11-07T10:03:00Z','cycleId','40000000-0000-4000-8000-000000000001',
+ 'expectedRevision',(select revision from public.cards where id = '30000000-0000-4000-8000-000000000002')))::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.start')::jsonb)->>'status' = 'accepted','start laundry');
+select set_config('test.conflict',jsonb_set(current_setting('test.start')::jsonb,'{id}','"20000000-0000-4000-8000-000000000008"')::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.conflict')::jsonb)->>'status' = 'conflict','stale lifecycle preserved as conflict');
+select pg_temp.assert_true((select phase = 'started' from public.cards where id = '30000000-0000-4000-8000-000000000002'),'conflict cannot change laundry');
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.conflict')::jsonb)->>'status' = 'conflict','conflict retry stable');
+select set_config('test.finish',jsonb_build_object('id','20000000-0000-4000-8000-000000000009','householdId',current_setting('test.house'),'kind','report','payload',jsonb_build_object(
+ 'cardId','30000000-0000-4000-8000-000000000002','action','finished','eventAt','2026-11-07T10:04:00Z','cycleId','40000000-0000-4000-8000-000000000001',
+ 'expectedRevision',(select revision from public.cards where id = '30000000-0000-4000-8000-000000000002')))::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.finish')::jsonb)->>'status' = 'accepted','finish laundry');
+select set_config('test.undo-start',jsonb_build_object('id','20000000-0000-4000-8000-000000000010','householdId',current_setting('test.house'),'kind','correct','payload',jsonb_build_object(
+ 'cardId','30000000-0000-4000-8000-000000000002','targetId',(select id from public.activities where operation_id = '20000000-0000-4000-8000-000000000007'),
+ 'eventAt','2026-11-07T10:05:00Z','expectedRevision',(select revision from public.cards where id = '30000000-0000-4000-8000-000000000002')))::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.undo-start')::jsonb)->>'status' = 'rejected','cannot undo underneath later laundry transition');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.undo-start')::jsonb,'{id}','"20000000-0000-4000-8000-000000000011"'),'{payload,targetId}',
+ to_jsonb((select id::text from public.activities where operation_id = '20000000-0000-4000-8000-000000000009'))))->>'status' = 'accepted','undo latest laundry transition');
+select pg_temp.assert_true((select phase = 'started' from public.cards where id = '30000000-0000-4000-8000-000000000002'),'undo recomputes lifecycle');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_build_object('id','20000000-0000-4000-8000-000000000012','householdId',current_setting('test.house'),'kind','resolve','payload',jsonb_build_object(
+ 'cardId','30000000-0000-4000-8000-000000000002','targetId',(select id from public.activities where operation_id = '20000000-0000-4000-8000-000000000008'),
+ 'eventAt','2026-11-07T10:06:00Z','expectedRevision',null)))->>'status' = 'accepted','explicit dismissal preserves conflicting attempt');
+select pg_temp.assert_true((select count(*) = 1 from public.activities where status = 'conflict'),'conflict retained after dismissal');
+
+-- Export/cursor fallback and negative write isolation.
+select pg_temp.assert_true(public.hs_export(current_setting('test.house')::uuid)->'activities' = public.hs_snapshot(current_setting('test.house')::uuid,999999)->'activities','stale/future cursors get authoritative snapshot');
+select pg_temp.assert_true(not (public.hs_export(current_setting('test.house')::uuid) ?| array['invitations','receipts','token']),'export excludes secrets');
+set local role authenticated;
+select pg_temp.expect_denied('delete from public.activities');
+select pg_temp.expect_denied('update public.households set revision = 0');
+reset role;
+
+-- Re-run outsider checks after real cards and history exist; empty tables must
+-- not make authorization checks pass accidentally.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+set local role authenticated;
+select pg_temp.assert_true((select count(*) = 0 from public.cards),'RLS hides populated cards from outsider');
+select pg_temp.assert_true((select count(*) = 0 from public.activities),'RLS hides populated history from outsider');
+select pg_temp.expect_denied('select public.hs_apply_operation(''' || current_setting('test.report') || '''::jsonb)');
+select pg_temp.expect_denied('select public.hs_export(''' || current_setting('test.house') || ''')');
+reset role;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+set local role authenticated;
+select pg_temp.expect_denied('select public.hs_create_invite(''' || current_setting('test.house') || ''')');
+select pg_temp.expect_denied('select public.hs_revoke_invites(''' || current_setting('test.house') || ''')');
+select pg_temp.expect_invalid('select public.hs_remove_member(''' || current_setting('test.house') || ''',''10000000-0000-4000-8000-000000000001'')');
+select pg_temp.expect_denied('select public.hs_delete_household(''' || current_setting('test.house') || ''')');
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.report')::jsonb)->>'status' = 'rejected','authenticated member cannot replay owner receipt');
+reset role;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+
+-- Removal invalidates old receipts and offline work before any retry is accepted.
+select public.hs_remove_member(current_setting('test.house')::uuid,'10000000-0000-4000-8000-000000000002');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select pg_temp.expect_denied('select public.hs_apply_operation(''' || current_setting('test.correct') || '''::jsonb)');
+select pg_temp.expect_denied('select public.hs_snapshot(''' || current_setting('test.house') || ''')');
+set local role authenticated;
+select pg_temp.assert_true((select count(*) = 0 from public.households),'removed member cannot receive authorized realtime row');
+reset role;
+
+-- Expiry/revocation and failed-attempt throttle must survive successful RPC return.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select set_config('test.expired',public.hs_create_invite(current_setting('test.house')::uuid)::text,true);
+update private.invitations set expires_at = clock_timestamp() - interval '1 second' where id = (current_setting('test.expired')::jsonb->>'id')::uuid;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select pg_temp.assert_true(public.hs_accept_invite(current_setting('test.expired')::jsonb->>'token','Member') is null,'expired invite denied');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select set_config('test.revoked',public.hs_create_invite(current_setting('test.house')::uuid)::text,true);
+select public.hs_revoke_invites(current_setting('test.house')::uuid);
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select pg_temp.assert_true(public.hs_accept_invite(current_setting('test.revoked')::jsonb->>'token','Member') is null,'revoked invite denied');
+select public.hs_accept_invite('invalid','Member') from generate_series(1,11);
+select pg_temp.assert_true((select attempts >= 10 from private.invite_attempts where user_id = '10000000-0000-4000-8000-000000000002'),'invalid attempts persist throttle');
+
+-- Account erasure keeps history, removes attribution, and blocks JWT replay.
+select public.hs_prepare_account_deletion('10000000-0000-4000-8000-000000000002');
+select pg_temp.assert_true((select actor_id is null and actor_name = 'Deleted member' from public.activities where action='corrected' and card_id='30000000-0000-4000-8000-000000000001'),'account cleanup anonymizes prior history');
+select pg_temp.assert_true((select count(*) = 1 from private.operation_receipts where operation_id = '20000000-0000-4000-8000-000000000004' and actor_id is null),'idempotency survives account deletion');
+select pg_temp.expect_denied('select public.hs_current_household()');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select pg_temp.expect_invalid('select public.hs_prepare_account_deletion(''10000000-0000-4000-8000-000000000001'')');
+select pg_temp.expect_invalid('select public.hs_remove_member(''' || current_setting('test.house') || ''',''10000000-0000-4000-8000-000000000001'')');
+select public.hs_delete_household(current_setting('test.house')::uuid);
+select pg_temp.assert_true((select count(*) = 0 from public.activities),'household deletion removes history');
+select pg_temp.assert_true((select count(*) = 0 from private.operation_receipts),'household deletion removes receipts');
+select pg_temp.expect_denied('select public.hs_apply_operation(''' || current_setting('test.report') || '''::jsonb)');
+select pg_temp.expect_denied('select public.hs_snapshot(''' || current_setting('test.house') || ''')');
+rollback;
+select 'HouseSignal backend assertions passed' as result;
