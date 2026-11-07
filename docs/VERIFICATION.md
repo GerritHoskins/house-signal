@@ -29,7 +29,7 @@ Supabase flags Gmail as a personal-mail provider whose deliverability may vary. 
 
 ## Native iPhone build and launch
 
-Verified on 2026-11-07 using a fresh Mac checkout of pushed commit `6957e8a`, then updated through `f2e995d`:
+Verified on 2026-11-07 using a fresh Mac checkout of pushed commit `6957e8a`, then updated through `170037c`:
 
 - The transferred Git bundle's SHA-256 matched on both computers, and the Mac checkout matched the pushed commit. Only the public Supabase URL and publishable key were supplied to its ignored app environment.
 - macOS 27.2 / Xcode 27.2, Node 24.13.0 and CocoaPods 1.16.2 were available. Ruby 3.3.10 was selected per command without changing the Mac's global Ruby configuration. `npm ci`, iOS-only Expo prebuild and CocoaPods installation passed without changing the tracked dependency lockfile.
@@ -46,6 +46,8 @@ Verified on 2026-11-07 using a fresh Mac checkout of pushed commit `6957e8a`, th
 - The iPhone requested a new code for the exact designated test address, and that email arrived. With the owner's approval for temporary clipboard replacement, a native Paste action and Sign in reached authenticated setup. The temporary clipboard was cleared. This is a real native UI sign-in, separate from the earlier hosted SDK test.
 - The portable runner in `tests/ios` passed three tests on the installed Release: screen inspection, native selected states and matching forms for Create/Join, and credential restoration after terminate/relaunch. The restoration check then tapped Reconnect and received the authenticated RPC success notice that no current household membership exists. This proves restored credentials can authorize a live request; it is not based only on cached UI. No household was created by these checks.
 - A fourth portable native test passed against `f2e995d`: a single full-string entry in the setup name field remained exactly `HouseSignal Acceptance Tester`. The test discarded its temporary local draft by restarting the app and never submitted the household form. This checks that field on this device; it does not establish all card-editor input paths.
+- `testSetupAccessibilityAudit` passed Apple's unfiltered accessibility audits at the top and bottom of both Create and Join forms. It did not submit either form or activate account-deletion controls. The same audit and the restored-session authenticated reconnect check passed again after installing the signed `170037c` Release update: two tests, zero failures. The update preserved the signed-in account. This is scoped automated audit evidence, not a complete VoiceOver or enlarged-text workflow check; [Apple distinguishes audits from assistive-technology testing](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app).
+- `170037c` adds explicit iOS announcements when the visible error/notice changes: errors interrupt and notices queue behind existing speech. Android keeps its existing live regions, which [React Native documents as Android-only](https://reactnative.dev/docs/accessibility#accessibilityliveregion). TypeScript, all 63 tests, and both standalone Release builds passed. The iPhone ran the new status-message path during authenticated reconnect, but actual VoiceOver utterances remain unverified. Android's new APK remains uninstalled while that device is occupied.
 - The earlier local runner also passed the exact-email request and native-Paste sign-in stages. The tracked versions of those two stages compile but have not been rerun from a fresh unauthenticated state. The runner's Ruby generator passed syntax validation on the Mac; generated projects, logs, results and screenshots stay ignored.
 - Build logs, result bundles, screenshots and the signed app remain in the Mac checkout's ignored `.local` directory. Shared household flows, native failure recovery and full accessibility acceptance remain unverified.
 
@@ -62,7 +64,7 @@ Verified on 2026-11-07 using a fresh Mac checkout of pushed commit `6957e8a`, th
 | freshness, dashboard | Explicit unknown/outdated labels and attribution | Device presentation and enlarged text |
 | laundry, plants, trash, ai-templates | Lifecycle, presets, local proposals with confirmation | Device flow exercise |
 | revoke, export, deletion | Membership recheck, cache cleanup/rejection, JSON export, deletion function | Native sharing, hosted admin deletion/reconnect |
-| accessibility, device-tests | Labels, wrapping, announcements, noncolor choice labels; native Create/Join selected-state checks; regression suite and release checklist | VoiceOver/TalkBack, remaining card-choice presentation and full iPhone/Android standalone gate |
+| accessibility, device-tests | Labels, wrapping, announcements, noncolor choice labels; native Create/Join selected-state checks and unfiltered setup accessibility audits; regression suite and release checklist | VoiceOver/TalkBack, enlarged-text workflows, remaining card-choice presentation and full iPhone/Android standalone gate |
 
 ## Environment limits
 
