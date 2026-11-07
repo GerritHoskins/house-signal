@@ -68,8 +68,8 @@ export function SetupScreen(props: HouseSignalViewProps) {
       onPress={() => { void props.onSync().catch(() => undefined); }} />
     <Panel>
       <View style={styles.row}>
-        <Button title="Create household" tone={mode === 'create' ? 'primary' : 'quiet'} disabled={props.busy} onPress={() => setMode('create')} />
-        <Button title="Join household" tone={mode === 'join' ? 'primary' : 'quiet'} disabled={props.busy} onPress={() => setMode('join')} />
+        <Button title="Create household" tone={mode === 'create' ? 'primary' : 'quiet'} selected={mode === 'create'} disabled={props.busy} onPress={() => setMode('create')} />
+        <Button title="Join household" tone={mode === 'join' ? 'primary' : 'quiet'} selected={mode === 'join'} disabled={props.busy} onPress={() => setMode('join')} />
       </View>
       <Field label="Your name in reports" value={name} onChangeText={setName} maxLength={60} autoComplete="given-name" editable={!props.busy} placeholder="How you are known at home" />
       {mode === 'create' ? <Field label="Household name" value={householdName} onChangeText={setHouseholdName} maxLength={80} editable={!props.busy} />

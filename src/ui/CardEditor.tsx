@@ -44,7 +44,7 @@ export function CardEditor({ card, busy, onSave, onClose }: {
     <View style={styles.header}><Text accessibilityRole="header" style={styles.title}>{card ? 'Make it yours.' : 'A card for your home.'}</Text><Body>Choose what you want to report. Creating a card does not record an activity.</Body></View>
     {!card ? <Panel>
       <Heading>Start with a familiar activity</Heading>
-      <View style={styles.row}>{presets.map(item => <Button key={item.preset} title={item.label} disabled={busy}
+      <View style={styles.row}>{presets.map(item => <Button key={item.preset} title={item.label} disabled={busy} selected={preset === item.preset}
         tone={preset === item.preset ? 'primary' : 'quiet'} onPress={() => applyProposal({ name: item.name, kind: item.kind, preset: item.preset, actionLabel: item.actionLabel, freshnessHours: null })} />)}</View>
     </Panel> : null}
     {!card ? <Panel>
@@ -64,8 +64,8 @@ export function CardEditor({ card, busy, onSave, onClose }: {
       <Field label="Card name" value={name} onChangeText={setName} maxLength={80} editable={!busy} placeholder="For example, Balcony plants" />
       {preset === 'custom' && !card ? <>
         <Text style={styles.label}>What does this card record?</Text>
-        <Button title="Event — each occurrence matters" tone={kind === 'event' ? 'primary' : 'quiet'} disabled={busy} onPress={() => setKind('event')} />
-        <Button title="Last done — when it was last reported" tone={kind === 'last_done' ? 'primary' : 'quiet'} disabled={busy} onPress={() => setKind('last_done')} />
+        <Button title="Event — each occurrence matters" tone={kind === 'event' ? 'primary' : 'quiet'} selected={kind === 'event'} disabled={busy} onPress={() => setKind('event')} />
+        <Button title="Last done — when it was last reported" tone={kind === 'last_done' ? 'primary' : 'quiet'} selected={kind === 'last_done'} disabled={busy} onPress={() => setKind('last_done')} />
       </> : <Tag text={kind === 'laundry' ? 'Laundry lifecycle' : kind === 'last_done' ? 'Last-done reports' : 'Event reports'} />}
       {kind !== 'laundry' ? <Field label="Report button label" value={actionLabel} onChangeText={setActionLabel} maxLength={40} editable={!busy} placeholder="Report watered" hint="A tap will record an explicit report with your name and the current time." /> : <Body>Each cycle has three reports: started, cycle finished, and removed. Time passing never moves it forward.</Body>}
       <Field label="Mark reports as old after (hours)" value={hours} onChangeText={setHours} keyboardType="number-pad" maxLength={4} editable={!busy}

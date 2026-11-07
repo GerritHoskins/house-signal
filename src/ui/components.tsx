@@ -7,14 +7,14 @@ export const colors = {
   warning: '#755019', warningSoft: '#FFF2D8', danger: '#9C3430', dangerSoft: '#FCEAE5',
 };
 
-export function Button({ title, onPress, disabled = false, tone = 'primary', accessibilityLabel }: {
-  title: string; onPress(): void; disabled?: boolean;
+export function Button({ title, onPress, disabled = false, selected, tone = 'primary', accessibilityLabel }: {
+  title: string; onPress(): void; disabled?: boolean; selected?: boolean;
   tone?: 'primary' | 'secondary' | 'danger' | 'quiet'; accessibilityLabel?: string;
 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title}
-    accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+    accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.button, styles[tone], disabled && styles.disabled, pressed && !disabled && styles.pressed]}>
-    <Text style={[styles.buttonText, tone === 'primary' && styles.primaryText, tone === 'danger' && styles.dangerText]}>{title}</Text>
+    <Text style={[styles.buttonText, tone === 'primary' && styles.primaryText, tone === 'danger' && styles.dangerText]}>{title}{selected ? '\nSelected' : ''}</Text>
   </Pressable>;
 }
 
