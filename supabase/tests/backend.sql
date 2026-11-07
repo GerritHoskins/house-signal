@@ -210,5 +210,52 @@ select pg_temp.assert_true(public.hs_apply_operation(jsonb_build_object('id','20
  'eventAt','2026-11-07T11:01:00Z','expectedRevision',null)))->>'status'='accepted','old report can be corrected after card edit');
 select pg_temp.assert_true((select card_name='Kitchen plants' and action_label='Watered' from public.activities where operation_id='20000000-0000-4000-8000-000000000030'),'correction snapshots target metadata, not current card');
 select pg_temp.assert_true((select bool_and(item ? 'cardName' and item ? 'actionLabel') from jsonb_array_elements(public.hs_export(current_setting('test.labels_house')::uuid)->'activities') item),'export includes immutable report metadata');
+
+-- Use fresh actors so both rate-limit boundaries are independent of earlier
+-- invitation attempts. A still-valid token is the throttle oracle: malformed
+-- tokens alone would be rejected even if rate limiting were accidentally removed.
+insert into auth.users(id,email) values
+ ('10000000-0000-4000-8000-000000000004','throttle-owner@house-signal.invalid'),
+ ('10000000-0000-4000-8000-000000000005','throttle-member@house-signal.invalid');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+set local role authenticated;
+select set_config('test.throttle_house',public.hs_create_household('Invitation throttle fixture','Owner')::text,true);
+select public.hs_create_invite(current_setting('test.throttle_house')::uuid) from generate_series(1,4);
+select set_config('test.throttle_invite',public.hs_create_invite(current_setting('test.throttle_house')::uuid)::text,true);
+select pg_temp.expect_invalid('select public.hs_create_invite(''' || current_setting('test.throttle_house') || ''')');
+reset role;
+select pg_temp.assert_true((select count(*) = 5 from private.invitations where household_id=current_setting('test.throttle_house')::uuid),
+ 'sixth invitation is rejected without inserting another token');
+select pg_temp.assert_true((select count(*) = 1 and bool_and(id=(current_setting('test.throttle_invite')::jsonb->>'id')::uuid)
+ from private.invitations where household_id=current_setting('test.throttle_house')::uuid
+ and revoked_at is null and consumed_at is null and expires_at > clock_timestamp()),
+ 'creation throttling preserves the fifth outstanding valid invitation');
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',true);
+set local role authenticated;
+select pg_temp.assert_true(bool_and(public.hs_accept_invite('invalid','Member') is null),'ten malformed invitation attempts are denied') from generate_series(1,10);
+reset role;
+select pg_temp.assert_true((select attempts = 10 from private.invite_attempts where user_id='10000000-0000-4000-8000-000000000005'),
+ 'acceptance throttle records the exact ten-attempt boundary');
+set local role authenticated;
+select pg_temp.assert_true(public.hs_accept_invite(current_setting('test.throttle_invite')::jsonb->>'token','Member') is null,
+ 'the eleventh acceptance attempt rejects an otherwise valid invitation');
+reset role;
+select pg_temp.assert_true((select attempts = 11 from private.invite_attempts where user_id='10000000-0000-4000-8000-000000000005'),
+ 'throttled valid-token attempt remains counted');
+select pg_temp.assert_true(not exists(select 1 from public.household_members where user_id='10000000-0000-4000-8000-000000000005')
+ and (select consumed_at is null and revoked_at is null from private.invitations where id=(current_setting('test.throttle_invite')::jsonb->>'id')::uuid),
+ 'throttling neither joins the member nor consumes or revokes the valid invitation');
+
+-- Move only the disposable actor's attempt window, then prove the same token
+-- really is valid and usable once the throttle window has elapsed.
+update private.invite_attempts set window_start=clock_timestamp()-interval '61 minutes'
+ where user_id='10000000-0000-4000-8000-000000000005';
+set local role authenticated;
+select pg_temp.assert_true(public.hs_accept_invite(current_setting('test.throttle_invite')::jsonb->>'token','Member')=current_setting('test.throttle_house')::uuid,
+ 'same invitation succeeds after the acceptance throttle window expires');
+reset role;
+select pg_temp.assert_true((select attempts = 1 from private.invite_attempts where user_id='10000000-0000-4000-8000-000000000005'),
+ 'expired acceptance window restarts its counter');
 rollback;
 select 'HouseSignal backend assertions passed' as result;
