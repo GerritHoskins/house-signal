@@ -171,6 +171,33 @@ final class HouseSignalSmokeTests: XCTestCase {
     }
 
     @MainActor
+    func testSetupAccessibilityAudit() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Accessibility audits require iOS 17 or later.") }
+        let app = try existingApp()
+        try requireSignedInSetup(app)
+        // Start with the default local form and restore it after the audit.
+        app.terminate()
+        app.launch()
+        try requireSignedInSetup(app)
+        defer { app.terminate(); app.launch() }
+        try app.performAccessibilityAudit()
+        try reveal(app.buttons["Delete my account"], in: app)
+        try app.performAccessibilityAudit()
+
+        app.terminate()
+        app.launch()
+        try requireSignedInSetup(app)
+        let join = app.buttons["Join household"]
+        try reveal(join, in: app)
+        join.tap()
+        try require(waitUntil { join.isSelected }, "Join choice was not selected.")
+        try app.performAccessibilityAudit()
+        try reveal(app.buttons["Delete my account"], in: app)
+        try app.performAccessibilityAudit()
+        // Never submit setup or activate either destructive account control.
+    }
+
+    @MainActor
     func testCreateJoinSelection() throws {
         let app = try existingApp()
         try requireSignedInSetup(app)

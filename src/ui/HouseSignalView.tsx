@@ -25,6 +25,14 @@ export function HouseSignalView(props: HouseSignalViewProps) {
       : screen === 'editor' ? selectedCardId ? 'Edit activity card' : 'Create activity card' : 'Activity history';
     AccessibilityInfo.announceForAccessibility(label);
   }, [screen, selectedCardId, shared]);
+  const statusMessage = props.error || props.notice;
+  const statusIsError = !!props.error;
+  useEffect(() => {
+    // Live regions cover TalkBack; iOS needs an explicit status announcement.
+    if (Platform.OS === 'ios' && statusMessage) {
+      AccessibilityInfo.announceForAccessibilityWithOptions(statusMessage, { queue: !statusIsError });
+    }
+  }, [statusMessage, statusIsError]);
   return <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView key={`${screen}-${selectedCardId ?? 'home'}`} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
