@@ -1,6 +1,6 @@
 # Implementation verification
 
-Run date: 2026-11-07. Observed results are separate from the selected plan. Automated fixtures contain no real household data.
+Run date: 2026-11-07. Observed results are separate from the selected plan. Automated fixtures contain no real household data. The acceptance harness and record at `03afe7c` passed both [final CI jobs](https://github.com/GerritHoskins/house-signal/actions/runs/42388765584).
 
 ## Checks
 
@@ -123,7 +123,7 @@ Verified on the installed `de48d64` builds in the same synthetic household:
 - While still disconnected, Android continued to show the old history with its explicit **Offline copy** status. This is the documented limit: a disconnected device cannot receive a deletion until it reconnects. After Wi-Fi and mobile data were restored, Android automatically returned to setup with **Shared access ended** and cleared its shared cache.
 - A subsequent Android force-stop/cold launch and explicit **Reconnect** passed at **16:54 CET**. The live authenticated result was **No current household membership. Create a household or accept a new invitation.** The shared-access-ended state remained, with no household or cards restored. Cleared shared data did not reappear after process restart.
 - Android settings were restored and checked: Wi-Fi **1**, mobile data **1**, font scale **1.0**, airplane mode **0**.
-- Removing `HS_ALLOW_HOSTED_TEST_WRITES` from the generated local iOS runner configuration remains unconfirmed after the Mac endpoint timed out. This temporary test opt-in cleanup is separate from the completed hosted fixture cleanup; no successful removal is claimed yet.
+- After the Mac connection recovered, the local iOS runner was regenerated with `HS_ALLOW_HOSTED_TEST_WRITES` unset. A fresh XML parse of its generated scheme confirmed zero entries for that test-write opt-in and retained the configured test identity. The temporary runner configuration is cleaned up; no further hosted test writes were performed.
 
 ## Coverage and remaining acceptance
 
@@ -142,7 +142,7 @@ Verified on the installed `de48d64` builds in the same synthetic household:
 
 ## Environment limits
 
-A Fairphone 5 running Android 15 and an iPhone 13 running iOS 26.6.2 have standalone `de48d64` builds configured for the deployed hosted backend; Android uses versionCode 4. Personal Team signing, trust, installation/update, native sign-in and credential retention are verified within the checks above. The disposable household and secondary account have been deleted, scoped hosted cleanup is verified, and both phones reached setup with the primary identity retained. Android automatically cleared its stale household cache on reconnect; cold launch and a further authenticated reconnect confirmed it stayed cleared. Android connectivity and display settings are restored. Removal of the temporary iOS hosted-write test opt-in awaits confirmation.
+A Fairphone 5 running Android 15 and an iPhone 13 running iOS 26.6.2 have standalone `de48d64` builds configured for the deployed hosted backend; Android uses versionCode 4. Personal Team signing, trust, installation/update, native sign-in and credential retention are verified within the checks above. The disposable household and secondary account have been deleted, scoped hosted cleanup is verified, and both phones reached setup with the primary identity retained. Android automatically cleared its stale household cache on reconnect; cold launch and a further authenticated reconnect confirmed it stayed cleared. Android connectivity and display settings are restored. The temporary iOS hosted-write test opt-in was removed and its absence verified in the generated scheme.
 
 Selected two-phone report, retry, offline-update, conflict, membership/deletion and automatic-reconnect paths have live evidence; authenticated SDK subscriptions verified actual Realtime delivery. Deliberately induced storage failures have automated-test coverage only. Native export-file inspection/completed sharing, credential-failure and sign-out cleanup paths, clock/timezone checks, complete VoiceOver/TalkBack and enlarged-text workflows, remaining correction/race combinations, and final private distribution remain open. [Delivery](DELIVERY.md) lists the broader exercise. These results do not constitute full household-release or accessibility acceptance.
 
