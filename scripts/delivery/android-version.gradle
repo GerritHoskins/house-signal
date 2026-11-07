@@ -1,0 +1,13 @@
+// Keep the requested update version in the build invocation, not an ignored
+// generated build.gradle. No signing credentials enter the Gradle process.
+def requested = System.getenv('HS_DELIVERY_VERSION_CODE')
+if (requested == null || !(requested ==~ /[1-9][0-9]{0,9}/) || requested.toLong() > 2100000000L) {
+    throw new GradleException('HS_DELIVERY_VERSION_CODE must be between 1 and 2100000000.')
+}
+gradle.beforeProject { project ->
+    project.plugins.withId('com.android.application') {
+        project.extensions.getByName('androidComponents').finalizeDsl { android ->
+            android.defaultConfig.versionCode = requested.toInteger()
+        }
+    }
+}

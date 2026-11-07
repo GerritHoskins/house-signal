@@ -61,6 +61,182 @@ final class HouseSignalSmokeTests: XCTestCase {
     }
 
     @MainActor
+    func testReconnectDisposableHousehold() throws {
+        let email = ProcessInfo.processInfo.environment["HS_SMOKE_EMAIL"] ?? ""
+        try require(email.contains("@"), "Configure the authorized primary identity.")
+        let app = try existingApp()
+        try requireSignedInSetup(app)
+        try require(acceptanceText("Signed in as \(email). Joining shares household reports with the other member.", in: app).exists,
+            "Reconnect requires the configured primary identity.")
+        let reconnect = app.buttons["Reconnect to an existing household"]
+        try reveal(reconnect, in: app)
+        try require(reconnect.isEnabled, "Reconnect is unavailable.")
+        reconnect.tap()
+        try require(acceptanceText("A glance at home.", in: app).waitForExistence(timeout: 30), "The existing household did not load.")
+        try require(acceptanceText("HouseSignal acceptance test", in: app).exists, "Reconnect returned an unexpected household.")
+    }
+
+    @MainActor
+    func testInspectConnectivitySettings() throws {
+        let houseSignal = try existingApp()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        defer { houseSignal.activate() }
+        settings.activate()
+        try require(settings.wait(for: .runningForeground, timeout: 20), "Settings did not open.")
+
+        @MainActor func settingsRoot() throws {
+            let knownBackLabels = ["Settings", "Back", "General", "Accessibility", "Developer", "Privacy & Security", "Display & Text Size", "VoiceOver", "Larger Text", "Wi-Fi", "Mobile Service", "Cellular", "Mobile Data"]
+            for _ in 0..<8 {
+                if settings.navigationBars["Settings"].exists {
+                    let wifi = settings.tables.cells.containing(.staticText, identifier: "Wi-Fi").firstMatch
+                    for _ in 0..<4 {
+                        if wifi.exists && wifi.isHittable { return }
+                        settings.swipeDown(velocity: .slow)
+                    }
+                    try require(wifi.exists && wifi.isHittable, "The public Wi-Fi navigation row is not reachable.")
+                    return
+                }
+                let back = settings.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", knownBackLabels)).firstMatch
+                try require(back.exists && back.isHittable, "Settings is on an unsupported navigation page; no unknown control was tapped.")
+                back.tap() // Navigation only; never a settings switch or choice.
+            }
+            throw SmokeFailure.prerequisite("Settings root did not appear after bounded navigation.")
+        }
+
+        @MainActor func inspectSwitch(_ label: String) throws -> Bool {
+            let controls = settings.switches.matching(NSPredicate(format: "label == %@", label))
+            guard controls.firstMatch.exists else {
+                print("Connectivity inspection: \(label) switch is not exposed on this page.")
+                return false
+            }
+            try require(controls.count == 1, "The public connectivity switch is ambiguous; no value was changed.")
+            let control = controls.firstMatch
+            let value = control.value as? String
+            try require(value == "0" || value == "1", "Connectivity switch did not expose a Boolean state; no raw value was logged.")
+            print("Connectivity inspection: \(label) switch = \(value!)")
+            if control.isHittable {
+                let attachment = XCTAttachment(screenshot: control.screenshot())
+                attachment.name = "Read-only \(label) switch"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            return true
+        }
+
+        @MainActor func openConnectivityPage(_ label: String) throws {
+            let cells = settings.tables.cells.containing(.staticText, identifier: label)
+            try require(cells.count == 1 && cells.firstMatch.isHittable, "The public connectivity navigation row is absent or ambiguous.")
+            try require(cells.firstMatch.switches.count == 0, "Refusing to tap a navigation row containing a settings switch.")
+            let title = cells.firstMatch.staticTexts.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            try require(title.isHittable, "The connectivity navigation label is not tappable.")
+            title.tap()
+            try require(settings.navigationBars[label].waitForExistence(timeout: 10), "The expected public connectivity page did not open.")
+            print("Connectivity inspection: opened \(label) settings.")
+        }
+
+        try settingsRoot()
+        _ = try inspectSwitch("Airplane Mode")
+        try openConnectivityPage("Wi-Fi")
+        try require(try inspectSwitch("Wi-Fi"), "The Wi-Fi switch could not be inspected.")
+        try settingsRoot()
+        let cellularLabels = ["Mobile Service", "Cellular", "Mobile Data"]
+        guard let cellular = cellularLabels.first(where: { label in
+            let cell = settings.tables.cells.containing(.staticText, identifier: label).firstMatch
+            return cell.exists && cell.staticTexts.firstMatch.label == label
+        }) else {
+            print("Connectivity inspection: no known cellular navigation label is exposed; no further settings were opened.")
+            return
+        }
+        try openConnectivityPage(cellular)
+        let mobileData = try inspectSwitch("Mobile Data")
+        let cellularData = try inspectSwitch("Cellular Data")
+        if !mobileData && !cellularData {
+            for label in ["Mobile Data", "Cellular Data"] {
+                let row = settings.tables.cells.containing(.staticText, identifier: label).firstMatch
+                if row.exists { print("Connectivity inspection: \(label) is a row, not an exposed Boolean switch; it was not tapped.") }
+            }
+        }
+        // No full screenshots, hierarchy dumps, SSIDs, SIM/carrier names, account
+        // fields, or unknown switch values are captured by this inspection.
+    }
+
+    private let nativeStoragePassLabels = [
+        "PASS: Native Unicode session round trip",
+        "PASS: Injected read failure and retry",
+        "PASS: Interrupted replacement preserves committed data",
+        "PASS: Missing native chunk is explicit",
+        "PASS: Failed deletion journal and retry",
+        "PASS: Damaged sign-out cleanup and generation fence",
+        "PASS: SQLite rollback and synthetic expiry recovery",
+        "PASS: Restart preserves journal and queued record",
+    ]
+    private let nativeStorageRestartMessage = "Restart required: force-stop this test build, reopen it, then press Run tests. The operator must verify the native process restart."
+
+    @MainActor
+    private func requireNativeStorageEntry(_ app: XCUIApplication) throws {
+        try require(acceptanceText("Native integration tests", in: app).waitForExistence(timeout: 20), "Only the isolated native-storage test entry may run this method.")
+        try require(acceptanceText("Test build only. Synthetic data, real SecureStore and SQLite. No sign-in or network calls.", in: app).exists,
+            "The installed screen is not the expected synthetic-only test entry.")
+        try require(!app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "FAIL:")).firstMatch.exists,
+            "The native harness already shows a failure; inspect it before retrying.")
+    }
+
+    @MainActor
+    func testNativeStoragePrepareRestart() throws {
+        let app = try existingApp()
+        try requireNativeStorageEntry(app)
+        try require(acceptanceText("Ready. Only synthetic test storage will be used.", in: app).waitForExistence(timeout: 20),
+            "Start a fresh isolated native-storage run; an existing checkpoint must not be overwritten.")
+        try require(!app.buttons["Clean up test data"].exists && !app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "PASS:")).firstMatch.exists,
+            "The native storage test is not in its exact fresh state.")
+        let run = try uniqueAcceptanceButton("Run tests", in: app)
+        try reveal(run, in: app)
+        try require(waitUntil(10) { run.isEnabled }, "The isolated native test runner is disabled.")
+        run.tap()
+        try require(waitUntil(60) {
+            acceptanceText(nativeStorageRestartMessage, in: app).exists &&
+                nativeStoragePassLabels.prefix(7).allSatisfy { acceptanceText($0, in: app).exists }
+        }, "The first seven native checks and exact restart checkpoint did not complete within 60 seconds.")
+        try requireNativeStorageEntry(app)
+        try require(!acceptanceText(nativeStoragePassLabels[7], in: app).exists, "The restart case unexpectedly passed before a verified native process restart.")
+        for label in nativeStoragePassLabels.prefix(7) { print("Native test entry observed: \(label)") }
+        try safeScreenshot(app, name: "Seven native checks passed and process restart required")
+        // Leave the checkpoint intact. Never press Clean up test data here.
+    }
+
+    @MainActor
+    func testNativeStorageCompleteAfterRestart() throws {
+        let app = try existingApp()
+        try requireNativeStorageEntry(app)
+        try require(acceptanceText(nativeStorageRestartMessage, in: app).waitForExistence(timeout: 20) &&
+            nativeStoragePassLabels.prefix(7).allSatisfy { acceptanceText($0, in: app).exists },
+            "The exact seven-check restart checkpoint is required before terminating this test build.")
+        try require(!acceptanceText(nativeStoragePassLabels[7], in: app).exists, "The restart case is already complete; do not rerun it.")
+        app.terminate()
+        try require(app.wait(for: .notRunning, timeout: 10), "The native test process did not stop; a JS reload is insufficient.")
+        print("Native test process state verified: notRunning")
+        app.launch()
+        try require(app.wait(for: .runningForeground, timeout: 20), "The isolated test build did not relaunch.")
+        try requireNativeStorageEntry(app)
+        try require(acceptanceText(nativeStorageRestartMessage, in: app).waitForExistence(timeout: 30) &&
+            nativeStoragePassLabels.prefix(7).allSatisfy { acceptanceText($0, in: app).exists },
+            "The seven-check native checkpoint did not survive process death and relaunch.")
+        let run = try uniqueAcceptanceButton("Run tests", in: app)
+        try reveal(run, in: app)
+        try require(waitUntil(10) { run.isEnabled }, "The restarted isolated test runner is disabled.")
+        run.tap()
+        let success = "PASS: Eight native integration checks and test data cleanup passed."
+        try require(waitUntil(60) { acceptanceText(success, in: app).exists && nativeStoragePassLabels.allSatisfy { acceptanceText($0, in: app).exists } },
+            "The eighth native check and exact cleanup success did not complete within 60 seconds.")
+        try requireNativeStorageEntry(app)
+        try require(!app.buttons["Clean up test data"].exists && !acceptanceText(nativeStorageRestartMessage, in: app).exists,
+            "The completed native test still requires cleanup or restart.")
+        for label in nativeStoragePassLabels { print("Native test entry observed: \(label)") }
+        print("Native test entry observed: \(success)")
+        try safeScreenshot(app, name: "Eight native checks and isolated test cleanup passed")
+    }
+
+    @MainActor
     private func revealEarlierControl(_ element: XCUIElement, in app: XCUIApplication) throws {
         try require(element.waitForExistence(timeout: 20), "Expected earlier control is absent.")
         for _ in 0..<4 {
@@ -557,7 +733,7 @@ final class HouseSignalSmokeTests: XCTestCase {
     }
 
     @MainActor
-    private func authorizedAcceptanceReportDashboard() throws -> XCUIApplication {
+    private func authorizedAcceptanceReportDashboard(requireOffline: Bool = false) throws -> XCUIApplication {
         try require(ProcessInfo.processInfo.environment["HS_ALLOW_HOSTED_TEST_WRITES"] == "1", "Explicit hosted-test authorization is required.")
         let email = ProcessInfo.processInfo.environment["HS_SMOKE_EMAIL"] ?? ""
         try require(email.contains("@") && !email.contains("\n"), "Set the authorized primary email.")
@@ -580,10 +756,10 @@ final class HouseSignalSmokeTests: XCTestCase {
         dashboardTab.tap()
         try restoreAcceptanceDashboard(app)
         try require(waitUntil(30) {
-            app.buttons["Sync now"].exists && app.buttons["Sync now"].isEnabled &&
-                acceptanceText("Connected", in: app).exists &&
+            app.buttons["Sync now"].exists && app.buttons["Sync now"].isEnabled != requireOffline &&
+                acceptanceText(requireOffline ? "Offline copy" : "Connected", in: app).exists &&
                 acceptanceText("Reports below are the last accepted household snapshot.", in: app).exists
-        }, "The household is not idle and online with an accepted snapshot.")
+        }, requireOffline ? "Start with the cached fixture offline and no pending changes." : "The household is not idle and online with an accepted snapshot.")
         try require(!acceptanceText("Card changes on this phone", in: app).exists, "Resolve queued card changes before reporting.")
         return app
     }
@@ -731,6 +907,198 @@ final class HouseSignalSmokeTests: XCTestCase {
         try openAcceptanceReportHistory("Recycling", in: app)
         try require(acceptanceText("No shared reports yet", in: app).exists, "Recycling creation must not record activity.")
         try safeScreenshot(app, name: "Native recycling card with empty history")
+        try restoreAcceptanceDashboard(app)
+    }
+
+    // H2 stages are separate calls. Network changes, the other phone's card edit,
+    // fixture seeding and exact server counts belong to the supervising runner.
+    // No stage changes networking, seeds bulk history, or retries a mutation.
+
+    @MainActor
+    func testReportAcceptanceLastDone() throws {
+        try reportAcceptanceFixtureOnce(cardName: "Acceptance last done", buttonLabel: "Report done", action: "Report done", requireEmptyHistory: true)
+    }
+
+    @MainActor
+    private func requireOriginalLastDoneHistory(_ app: XCUIApplication) throws {
+        try require(acceptanceText("Accepted report", in: app).exists && acceptanceText("Report done", in: app).exists &&
+            acceptanceText("By Acceptance Owner · Human report", in: app).exists, "The original accepted last-done report is absent.")
+        try require(!acceptanceText("Accepted correction", in: app).exists && !acceptanceText("Withdrawn by a correction", in: app).exists &&
+            !acceptanceText("Conflict — not applied to the cycle", in: app).exists, "The last-done history is not the uncorrected fixture.")
+        try require(app.buttons.matching(NSPredicate(format: "label == %@", "Withdraw mistaken report")).count == 1,
+            "Expected exactly one original accepted report; inspect fixture counts before proceeding.")
+    }
+
+    @MainActor
+    func testQueueAcceptanceLastDoneOffline() throws {
+        let app = try authorizedAcceptanceReportDashboard(requireOffline: true)
+        defer {
+            if app.alerts.count == 0 && app.buttons["Back to dashboard"].exists {
+                do { try restoreAcceptanceDashboard(app) }
+                catch { XCTFail("Could not restore the offline fixture dashboard; inspect before retrying.") }
+            }
+        }
+        try require(!app.buttons["History and corrections for Acceptance last done revised"].exists, "The offline phone already has the revised configuration.")
+        try openAcceptanceReportHistory("Acceptance last done", in: app)
+        try requireOriginalLastDoneHistory(app)
+        try require(!acceptanceText("On this phone", in: app).exists, "The last-done card already has a local operation; do not queue another.")
+        try restoreAcceptanceDashboard(app)
+        try require(acceptanceText("Offline copy", in: app).exists && !app.buttons["Sync now"].isEnabled, "The phone must still be offline before the single report tap.")
+        let report = try uniqueAcceptanceButton("Acceptance last done: Report done", in: app)
+        try reveal(report, in: app)
+        try require(report.isEnabled, "The offline last-done report control is disabled.")
+        report.tap()
+        try require(acceptanceText("1 change is saved on this phone and waiting to be shared.", in: app).waitForExistence(timeout: 20), "The one offline report was not visibly queued.")
+        try openAcceptanceReportHistory("Acceptance last done", in: app)
+        try requireOriginalLastDoneHistory(app)
+        try require(acceptanceText("On this phone", in: app).exists && acceptanceText("Pending — saved on this phone", in: app).exists &&
+            acceptanceText("Acceptance last done: Report done", in: app).exists, "The queued report does not retain its original card/action labels.")
+        try require(!acceptanceText("Rejected — not shared", in: app).exists, "The offline operation was already rejected; inspect before continuing.")
+        let withdraw = try uniqueAcceptanceButton("Withdraw mistaken report", in: app)
+        try require(!withdraw.isEnabled, "A pending report did not disable correction of this card.")
+        try safeScreenshot(app, name: "One offline last-done report retains original labels")
+        try restoreAcceptanceDashboard(app)
+        try require(acceptanceText("Offline copy", in: app).exists && acceptanceText("1 pending change on this phone", in: app).exists,
+            "Leave this stage offline with exactly one pending last-done change.")
+    }
+
+    @MainActor
+    func testInspectStaleLastDoneRejection() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        defer {
+            if app.buttons["Back to dashboard"].exists {
+                do { try restoreAcceptanceDashboard(app) }
+                catch { XCTFail("Could not restore the dashboard after stale-configuration inspection.") }
+            }
+        }
+        try require(!app.buttons["History and corrections for Acceptance last done"].exists, "The old card name is still the active configuration.")
+        _ = try uniqueAcceptanceButton("Acceptance last done revised: Updated completion", in: app)
+        try require(acceptanceText("1 rejected change — see history", in: app).exists, "Expected the single stale report to be visibly rejected.")
+        try openAcceptanceReportHistory("Acceptance last done revised", in: app)
+        try requireOriginalLastDoneHistory(app)
+        try require(acceptanceText("Card name when reported: Acceptance last done", in: app).exists,
+            "Editing the card replaced the original accepted report's card name.")
+        try require(acceptanceText("On this phone", in: app).exists && acceptanceText("Rejected — not shared", in: app).exists &&
+            acceptanceText("Acceptance last done: Report done", in: app).exists &&
+            acceptanceText("Card action changed. Refresh before recording again.", in: app).exists,
+            "Expected the old configuration to remain as a rejected local report with its exact rejection reason.")
+        try require(!acceptanceText("Pending — saved on this phone", in: app).exists && !acceptanceText("Updated completion", in: app).exists,
+            "The stale report is still pending or was incorrectly relabeled as accepted updated activity.")
+        try safeScreenshot(app, name: "Revised card preserves original history and rejects stale report")
+        try restoreAcceptanceDashboard(app)
+    }
+
+    @MainActor
+    private func requireLaundryFinishUndoHistory(_ app: XCUIApplication) throws {
+        try require(!acceptanceText("On this phone", in: app).exists && !acceptanceText("Conflict — not applied to the cycle", in: app).exists &&
+            !acceptanceText("Laundry removed", in: app).exists, "Laundry undo must be accepted without local operations, removal or a conflict.")
+        for label in ["Accepted correction", "Withdrawn by a correction", "Report withdrawn", "Cycle finished", "Laundry started", "By Acceptance Owner · Human report"] {
+            try require(acceptanceText(label, in: app).exists, "The accepted laundry undo is missing its original report, correction or attribution.")
+        }
+        try require(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Withdraws: Laundry — Cycle finished by Acceptance Owner, ")).firstMatch.exists,
+            "The laundry correction does not identify the original finished transition.")
+        _ = try uniqueAcceptanceButton("Withdraw mistaken report", in: app)
+    }
+
+    @MainActor
+    private func requireLaundryRolledBackToStarted(_ app: XCUIApplication) throws {
+        try require(acceptanceText("Laundry started", in: app).exists && acceptanceText("Cycle completion has not been reported.", in: app).exists,
+            "The laundry dashboard did not roll back to the accepted started phase.")
+        try require(!acceptanceText("Cycle finished", in: app).exists && !acceptanceText("Removal has not been reported.", in: app).exists,
+            "The withdrawn finish still controls the laundry dashboard.")
+        _ = try uniqueAcceptanceButton("Laundry: Report cycle finished", in: app)
+    }
+
+    @MainActor
+    func testWithdrawLatestAcceptanceLaundryFinish() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        defer {
+            if app.alerts.count == 0 && app.buttons["Back to dashboard"].exists {
+                do { try restoreAcceptanceDashboard(app) }
+                catch { XCTFail("Could not restore the dashboard after laundry correction; inspect before retrying.") }
+            }
+        }
+        try require(acceptanceText("Cycle finished", in: app).exists && acceptanceText("Removal has not been reported.", in: app).exists,
+            "Laundry must start at the accepted finished phase.")
+        _ = try uniqueAcceptanceButton("Laundry: Report laundry removed", in: app)
+        try openAcceptanceReportHistory("Laundry", in: app)
+        for label in ["Accepted report", "Laundry started", "Cycle finished", "By Acceptance Owner · Human report"] {
+            try require(acceptanceText(label, in: app).exists, "Expected the two owner laundry transitions before correction.")
+        }
+        for label in ["On this phone", "Accepted correction", "Withdrawn by a correction", "Laundry removed", "Conflict — not applied to the cycle"] {
+            try require(!acceptanceText(label, in: app).exists, "The laundry fixture has extra activity; inspect before correction.")
+        }
+        let withdraw = try uniqueAcceptanceButton("Withdraw mistaken report", in: app)
+        try reveal(withdraw, in: app)
+        try require(withdraw.isEnabled, "The latest laundry transition cannot be withdrawn.")
+        withdraw.tap()
+        let alert = app.alerts["Withdraw this report?"]
+        try require(alert.waitForExistence(timeout: 10) && app.alerts.count == 1, "The laundry withdrawal dialog did not appear.")
+        let prefix = "Laundry: Cycle finished by Acceptance Owner, "
+        let suffix = ".\n\nThe original stays in history, marked as withdrawn with your name. It will no longer count toward the card’s last report."
+        try require(alert.staticTexts.allElementsBoundByIndex.contains { $0.label.hasPrefix(prefix) && $0.label.hasSuffix(suffix) },
+            "The dialog does not target the exact owner's finished transition; left unconfirmed.")
+        let confirms = alert.buttons.matching(NSPredicate(format: "label == %@", "Withdraw report"))
+        try require(confirms.count == 1 && confirms.firstMatch.isEnabled, "The laundry correction confirmation is ambiguous or disabled.")
+        confirms.firstMatch.tap()
+        try require(waitUntil(30) { !alert.exists && !acceptanceText("On this phone", in: app).exists && acceptanceText("Accepted correction", in: app).exists },
+            "The single laundry correction did not become accepted; inspect before retrying.")
+        try requireLaundryFinishUndoHistory(app)
+        try safeScreenshot(app, name: "Accepted laundry correction preserves the finished report")
+        try restoreAcceptanceDashboard(app)
+        try requireLaundryRolledBackToStarted(app)
+    }
+
+    @MainActor
+    func testInspectAcceptanceLaundryUndo() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        try requireLaundryRolledBackToStarted(app)
+        try openAcceptanceReportHistory("Laundry", in: app)
+        try requireLaundryFinishUndoHistory(app)
+        try safeScreenshot(app, name: "Shared laundry undo and original history")
+        try restoreAcceptanceDashboard(app)
+    }
+
+    @MainActor
+    private func revealExtendedHistory(_ element: XCUIElement, in app: XCUIApplication, earlier: Bool) throws {
+        try require(element.waitForExistence(timeout: 20), "Expected paginated-history control is absent.")
+        for _ in 0..<30 {
+            if element.isHittable { return }
+            let scroll = app.scrollViews.firstMatch
+            try require(scroll.exists, "Expected history scroll area is absent.")
+            if earlier { scroll.swipeDown(velocity: .slow) } else { scroll.swipeUp(velocity: .slow) }
+        }
+        try require(element.isHittable, "Paginated-history control remained unreachable after bounded scrolling.")
+    }
+
+    @MainActor
+    func testInspectAcceptanceHistoryPagination() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        defer {
+            let back = app.buttons["Back to dashboard"]
+            if back.exists {
+                do { try revealExtendedHistory(back, in: app, earlier: true); try restoreAcceptanceDashboard(app) }
+                catch { XCTFail("Could not restore the dashboard after paginated-history inspection.") }
+            }
+        }
+        try openAcceptanceReportHistory("Acceptance last done revised", in: app)
+        let older = app.buttons["Show older history (1 remaining)"]
+        try require(older.waitForExistence(timeout: 30) && acceptanceText("Updated completion", in: app).exists, "Seed exactly twenty newer reports after the one original report before this read-only check.")
+        try require(!acceptanceText("Report done", in: app).exists && !acceptanceText("Card name when reported: Acceptance last done", in: app).exists,
+            "The oldest report must be outside the first twenty-record page.")
+        let withdraws = app.buttons.matching(NSPredicate(format: "label == %@", "Withdraw mistaken report"))
+        try require(withdraws.count == 20 && !acceptanceText("Accepted correction", in: app).exists && !acceptanceText("Pending — saved on this phone", in: app).exists,
+            "Expected exactly twenty displayed uncorrected reports and no pending write.")
+        try revealExtendedHistory(older, in: app, earlier: false)
+        try require(older.isEnabled, "The older-history control is disabled.")
+        older.tap()
+        try require(waitUntil(20) { !older.exists && withdraws.count == 21 && acceptanceText("Report done", in: app).exists &&
+            acceptanceText("Card name when reported: Acceptance last done", in: app).exists }, "The final original report did not appear as the twenty-first retained record.")
+        try require(!app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Show older history (")).firstMatch.exists, "Unexpected additional pages remain beyond the exact fixture.")
+        let original = acceptanceText("Card name when reported: Acceptance last done", in: app)
+        try revealExtendedHistory(original, in: app, earlier: false)
+        try safeScreenshot(app, name: "Oldest immutable report remains in full paginated history")
+        try revealExtendedHistory(app.buttons["Back to dashboard"], in: app, earlier: true)
         try restoreAcceptanceDashboard(app)
     }
 
