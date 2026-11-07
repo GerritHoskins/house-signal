@@ -13,13 +13,27 @@ Run date: 2026-11-07. Observed results are separate from the selected plan. Auto
 - Native Android `app:assembleRelease -PreactNativeArchitectures=arm64-v8a` passed, including a rebuild with commit `33bdd9b`, and produced a standalone APK signed with the generated local test key. After diagnosing and restarting an unresponsive adb service with no active clients, installation/update succeeded on Fairphone 5 / Android 15. The standalone app rendered its setup-required screen with Metro stopped and no adb reverse connection. This proves standalone launch and replacement APK installation, not configured household flows or preservation of real pending records during an update.
 - `npm audit`: five moderate findings through Expo CLI/fingerprint glob/minimatch tooling, zero high/critical. No forced major-version remediation was applied.
 
+## Hosted setup and live sign-in
+
+Verified on 2026-11-07 against the selected hosted HouseSignal project:
+
+- Supabase CLI 3.0.0 linked the checkout. A read-only preflight found empty app schemas; the dry run listed only migrations `202611070001` and `202611070002`. Both were applied in order, and remote migration history matches local history. No fixture/bootstrap SQL or seed data was applied.
+- `delete-account` deployed as ACTIVE version 1 with both source files and `verify_jwt = false`. Live non-destructive probes returned GET 405 (`Use POST.`) and unauthenticated POST 401 (`Sign in again.`). Authenticated account deletion remains untested.
+- All four public tables have RLS, membership-based SELECT policies, authenticated SELECT-only grants and no anonymous SELECT access. Anonymous/authenticated roles cannot use the private schema. Anonymous callers cannot execute any of the twelve `hs_*` functions; authenticated callers cannot execute the service-only account-deletion helper. Both immutable activity label columns are non-nullable.
+- Only `public.households` is published to `supabase_realtime`. This verifies publication configuration, not cross-device event delivery.
+- Gmail custom SMTP is saved. Google two-step verification is enabled, and its app password is saved in Supabase SMTP configuration and is not included in the app environment or Git. Both signup and returning-user email templates display `{{ .Token }}`; hosted email codes have six digits and a 600-second lifetime.
+- A live new-account sign-in requested an email through the same `signInWithOtp({ email, options: { shouldCreateUser: true } })` contract as the app. The email arrived in the designated test inbox. Its received six-digit code succeeded with `verifyOtp({ email, token, type: 'email' })`, and `getUser()` confirmed the authenticated email identity. The authorized `hs_current_household` RPC succeeded and returned no household. The test session was signed out; no household data was created. This was a real hosted SDK test, not a native UI sign-in test.
+- The ignored local `.env` contains only the public project URL and publishable key. A fresh standalone Android release build loaded those variables and passed (`BUILD SUCCESSFUL`, 568 actionable tasks). Updating the connected Fairphone 5 with `adb install -r` succeeded without clearing app data. Signing in through the rebuilt native UI remains a separate check.
+
+Supabase flags Gmail as a personal-mail provider whose deliverability may vary. The observed inbox delivery proves this test path; delivery to a second household account and repeat sign-in remain part of the household exercise. CLI 3 currently accepts the local `auth.email.enable_signup` setting with a deprecation warning; migration to its replacement is not required for this deployment.
+
 ## Coverage and remaining acceptance
 
 | Selected items | Source evidence | Remaining gate |
 | --- | --- | --- |
 | mobile-base, platforms, delivery | App, native packages/config, EAS profiles, Android development and standalone launches/install-update | iPhone native build/install; final household signing/distribution and updates with queued data |
-| storage, household, isolation, invites | SQL/RLS/RPCs, membership limits, hashed expiring codes, throttling; passing PostgreSQL tests | Hosted transport/Auth/Realtime |
-| identity | Email OTP, SecureStore, expiry/recovery/cleanup | Native credential failures/persistence; real email delivery |
+| storage, household, isolation, invites | SQL/RLS/RPCs, membership limits, hashed expiring codes, throttling; passing PostgreSQL tests; deployed schema/grants and authenticated RPC verified | Hosted two-account isolation/invites and Realtime delivery |
+| identity | Email OTP, SecureStore, expiry/recovery/cleanup; real email arrival and code verification via hosted SDK | Native sign-in/credential persistence/failures; second-account delivery and recovery |
 | reports, metadata, custom-cards, history | UI, bounded configs, server actor, separate times, stable immutable history labels | Shared two-phone exercise |
 | corrections, replay, conflicts | Corrective records, receipts, lifecycle revisions, conflict history; passing database/concurrency tests | Device races and live convergence |
 | sync-status, live-sync, offline | SQLite transactions, queue, foreground/network/Realtime/periodic pulls | Native process-kill/reconnect and live Realtime |
@@ -30,6 +44,6 @@ Run date: 2026-11-07. Observed results are separate from the selected plan. Auto
 
 ## Environment limits
 
-A Fairphone 5 running Android 15 is connected. No iPhone or Apple signing/build access was supplied. No Supabase project/environment was supplied or provisioned. Code/local tests do not establish the complete household-use gate; [delivery](DELIVERY.md) lists the remaining exercise.
+A Fairphone 5 running Android 15 is connected and has the standalone build configured for the hosted backend. No iPhone or Apple signing/build access was supplied. The selected Supabase project is deployed and live email sign-in passed through the SDK. Native sign-in, two-phone flows and actual Realtime delivery remain unverified; [delivery](DELIVERY.md) lists the remaining exercise.
 
 One laundry transition per card may be pending; independent event reports remain queueable. Snapshots fetch all history before local pagination. OS sandbox/device encryption protects local records; additional database encryption is not implemented. Offline copies/exports cannot be remotely recalled.
