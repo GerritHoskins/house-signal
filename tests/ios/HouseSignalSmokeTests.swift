@@ -79,21 +79,41 @@ final class HouseSignalSmokeTests: XCTestCase {
     @MainActor
     func testInspectConnectivitySettings() throws {
         let houseSignal = try existingApp()
+        let startedInAcceptanceHousehold = acceptanceText("HouseSignal acceptance test", in: houseSignal).exists
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         defer { houseSignal.activate() }
         settings.activate()
         try require(settings.wait(for: .runningForeground, timeout: 20), "Settings did not open.")
+        let wifiLabels = ["Wi-Fi", "Wi‑Fi", "Wi–Fi"]
+        let cellularLabels = ["Mobile Service", "Cellular", "Mobile Data"]
+
+        @MainActor func inspectPublicControlCounts() {
+            for label in ["Airplane Mode", "Aeroplane Mode"] + wifiLabels + cellularLabels + ["Cellular Data"] {
+                let exact = NSPredicate(format: "label == %@", label)
+                print("Connectivity inspection: known label \(label): texts=\(settings.staticTexts.matching(exact).count), buttons=\(settings.buttons.matching(exact).count), cells=\(settings.cells.matching(exact).count), switches=\(settings.switches.matching(exact).count)")
+            }
+        }
+
+        @MainActor func publicNavigationLabel(_ labels: [String]) -> XCUIElement? {
+            for label in labels {
+                let texts = settings.staticTexts.matching(NSPredicate(format: "label == %@", label))
+                if texts.count == 1 && texts.firstMatch.isHittable { return texts.firstMatch }
+                let buttons = settings.buttons.matching(NSPredicate(format: "label == %@", label))
+                if buttons.count == 1 && buttons.firstMatch.isHittable && buttons.firstMatch.switches.count == 0 { return buttons.firstMatch }
+            }
+            return nil
+        }
 
         @MainActor func settingsRoot() throws {
             let knownBackLabels = ["Settings", "Back", "General", "Accessibility", "Developer", "Privacy & Security", "Display & Text Size", "VoiceOver", "Larger Text", "Wi-Fi", "Mobile Service", "Cellular", "Mobile Data"]
             for _ in 0..<8 {
                 if settings.navigationBars["Settings"].exists {
-                    let wifi = settings.tables.cells.containing(.staticText, identifier: "Wi-Fi").firstMatch
                     for _ in 0..<4 {
-                        if wifi.exists && wifi.isHittable { return }
+                        if publicNavigationLabel(wifiLabels) != nil { return }
                         settings.swipeDown(velocity: .slow)
                     }
-                    try require(wifi.exists && wifi.isHittable, "The public Wi-Fi navigation row is not reachable.")
+                    inspectPublicControlCounts()
+                    try require(publicNavigationLabel(wifiLabels) != nil, "The public Wi-Fi navigation label is not reachable.")
                     return
                 }
                 let back = settings.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", knownBackLabels)).firstMatch
@@ -123,38 +143,73 @@ final class HouseSignalSmokeTests: XCTestCase {
             return true
         }
 
-        @MainActor func openConnectivityPage(_ label: String) throws {
-            let cells = settings.tables.cells.containing(.staticText, identifier: label)
-            try require(cells.count == 1 && cells.firstMatch.isHittable, "The public connectivity navigation row is absent or ambiguous.")
-            try require(cells.firstMatch.switches.count == 0, "Refusing to tap a navigation row containing a settings switch.")
-            let title = cells.firstMatch.staticTexts.matching(NSPredicate(format: "label == %@", label)).firstMatch
-            try require(title.isHittable, "The connectivity navigation label is not tappable.")
+        @MainActor func openConnectivityPage(_ labels: [String]) throws {
+            guard let title = publicNavigationLabel(labels) else {
+                inspectPublicControlCounts()
+                throw SmokeFailure.prerequisite("The public connectivity navigation label is absent or ambiguous.")
+            }
+            let label = title.label // Exact allowlisted public label, never the row's network/SIM value.
+            let cells = settings.cells.containing(.staticText, identifier: label)
+            try require(cells.count <= 1 && (cells.count == 0 || cells.firstMatch.switches.count == 0), "Refusing to tap an ambiguous row or one containing a settings switch.")
             title.tap()
-            try require(settings.navigationBars[label].waitForExistence(timeout: 10), "The expected public connectivity page did not open.")
+            let pageTitle = settings.navigationBars.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+            let publicSwitches = labels == wifiLabels ? wifiLabels : ["Mobile Data", "Cellular Data"]
+            let pageSwitch = settings.switches.matching(NSPredicate(format: "label IN %@", publicSwitches)).firstMatch
+            let opened = waitUntil(10) {
+                if pageTitle.exists || pageSwitch.exists { return true }
+                // iOS Settings can expose SwiftUI page titles as text rather than
+                // navigation bars. On the cellular page, exclude the Settings root.
+                return labels == cellularLabels &&
+                    settings.staticTexts.matching(NSPredicate(format: "label IN %@", cellularLabels)).firstMatch.exists &&
+                    !settings.switches["Airplane Mode"].exists && publicNavigationLabel(wifiLabels) == nil
+            }
+            if !opened { inspectPublicControlCounts() }
+            try require(opened, "The expected public connectivity page did not open.")
             print("Connectivity inspection: opened \(label) settings.")
         }
 
         try settingsRoot()
-        _ = try inspectSwitch("Airplane Mode")
-        try openConnectivityPage("Wi-Fi")
-        try require(try inspectSwitch("Wi-Fi"), "The Wi-Fi switch could not be inspected.")
+        inspectPublicControlCounts()
+        if !(try inspectSwitch("Airplane Mode")) { _ = try inspectSwitch("Aeroplane Mode") }
+        try openConnectivityPage(wifiLabels)
+        inspectPublicControlCounts()
+        var wifiInspected = false
+        for label in wifiLabels where !wifiInspected { wifiInspected = try inspectSwitch(label) }
+        try require(wifiInspected, "The Wi-Fi switch could not be inspected.")
         try settingsRoot()
-        let cellularLabels = ["Mobile Service", "Cellular", "Mobile Data"]
-        guard let cellular = cellularLabels.first(where: { label in
-            let cell = settings.tables.cells.containing(.staticText, identifier: label).firstMatch
-            return cell.exists && cell.staticTexts.firstMatch.label == label
-        }) else {
+        if publicNavigationLabel(cellularLabels) == nil {
             print("Connectivity inspection: no known cellular navigation label is exposed; no further settings were opened.")
-            return
-        }
-        try openConnectivityPage(cellular)
-        let mobileData = try inspectSwitch("Mobile Data")
-        let cellularData = try inspectSwitch("Cellular Data")
-        if !mobileData && !cellularData {
-            for label in ["Mobile Data", "Cellular Data"] {
-                let row = settings.tables.cells.containing(.staticText, identifier: label).firstMatch
-                if row.exists { print("Connectivity inspection: \(label) is a row, not an exposed Boolean switch; it was not tapped.") }
+        } else {
+            try openConnectivityPage(cellularLabels)
+            inspectPublicControlCounts()
+            let mobileData = try inspectSwitch("Mobile Data")
+            let cellularData = try inspectSwitch("Cellular Data")
+            if !mobileData && !cellularData {
+                for label in ["Mobile Data", "Cellular Data"] {
+                    let row = settings.cells.containing(.staticText, identifier: label).firstMatch
+                    if row.exists { print("Connectivity inspection: \(label) is a row, not an exposed Boolean switch; it was not tapped.") }
+                }
+                for label in ["Set Up Mobile Service", "Set Up Cellular", "Set Up Mobile Data", "Add eSIM", "No SIM", "SIMs", "Mobile Data Options", "Cellular Data Options", "Turn On This Line"] {
+                    let exact = NSPredicate(format: "label == %@", label)
+                    let textCount = settings.staticTexts.matching(exact).count
+                    let buttonCount = settings.buttons.matching(exact).count
+                    if textCount > 0 || buttonCount > 0 {
+                        print("Connectivity inspection: public cellular label \(label): texts=\(textCount), buttons=\(buttonCount); no setup or SIM control was tapped.")
+                    }
+                }
+                print("Connectivity inspection: cellular data Boolean baseline is unavailable from this page; no state was inferred from an absent switch.")
             }
+        }
+        houseSignal.activate()
+        try require(houseSignal.wait(for: .runningForeground, timeout: 20), "HouseSignal did not return after read-only Settings inspection.")
+        if startedInAcceptanceHousehold {
+            try require(acceptanceText("HouseSignal acceptance test", in: houseSignal).exists, "The synthetic household changed during read-only Settings inspection.")
+            try require(acceptanceText("Acceptance last done", in: houseSignal).exists && acceptanceText("Report done", in: houseSignal).exists,
+                "The original accepted last-done report is absent after Settings inspection.")
+            try openLifecycleOwnerSettings(houseSignal)
+            try returnLifecycleDashboard(houseSignal)
+            print("Connectivity inspection: configured primary, synthetic household and original accepted last-done report preserved.")
+            try safeScreenshot(houseSignal, name: "HouseSignal preserved after read-only connectivity inspection")
         }
         // No full screenshots, hierarchy dumps, SSIDs, SIM/carrier names, account
         // fields, or unknown switch values are captured by this inspection.
@@ -307,6 +362,22 @@ final class HouseSignalSmokeTests: XCTestCase {
         field.typeText(text)
         field.typeText("\n")
         try require(field.value as? String == text, "Native fixture text entry was not exact.")
+    }
+
+    @MainActor
+    private func replaceAcceptanceText(_ field: XCUIElement, in app: XCUIApplication, replacing previous: String, with text: String) throws {
+        try reveal(field, in: app)
+        try require(field.value as? String == previous, "Unexpected native field before exact replacement.")
+        field.tap()
+        field.press(forDuration: 1.1)
+        let menuSelectAll = app.menuItems["Select All"].firstMatch
+        let buttonSelectAll = app.buttons["Select All"].firstMatch
+        try require(waitUntil(5) { menuSelectAll.exists || buttonSelectAll.exists }, "Native Select All did not appear for card editing.")
+        if menuSelectAll.exists { menuSelectAll.tap() } else { buttonSelectAll.tap() }
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        let placeholder = field.placeholderValue ?? ""
+        try require(field.value as? String == "" || field.value as? String == placeholder, "Native Select All did not clear the entire field.")
+        try enterAcceptanceText(field, in: app, replacing: "", with: text, placeholder: placeholder)
     }
 
     @MainActor
@@ -927,6 +998,81 @@ final class HouseSignalSmokeTests: XCTestCase {
             !acceptanceText("Conflict — not applied to the cycle", in: app).exists, "The last-done history is not the uncorrected fixture.")
         try require(app.buttons.matching(NSPredicate(format: "label == %@", "Withdraw mistaken report")).count == 1,
             "Expected exactly one original accepted report; inspect fixture counts before proceeding.")
+    }
+
+    @MainActor
+    func testEditAcceptanceLastDone() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        let originalName = "Acceptance last done"
+        let revisedName = "Acceptance last done revised"
+        let revisedAction = "Updated completion"
+
+        @MainActor func returnToDashboard() throws {
+            let editorBack = app.buttons["Back to household"]
+            if editorBack.exists {
+                try revealEarlierControl(editorBack, in: app)
+                try require(editorBack.isEnabled, "The card editor is still busy; inspect the single save before further action.")
+                editorBack.tap()
+                try require(app.buttons["Back to dashboard"].waitForExistence(timeout: 20), "The existing card history did not return after closing its editor.")
+            }
+            try restoreAcceptanceDashboard(app)
+        }
+        defer {
+            if app.alerts.count == 0 && (app.buttons["Back to household"].exists || app.buttons["Back to dashboard"].exists) {
+                do { try returnToDashboard() }
+                catch { XCTFail("Could not restore the dashboard after the single card-edit stage; inspect before retrying.") }
+            }
+        }
+        try require(!app.buttons["History and corrections for \(revisedName)"].exists, "The card is already revised; do not repeat the edit.")
+        try openAcceptanceReportHistory(originalName, in: app)
+        try requireOriginalLastDoneHistory(app)
+        try require(!acceptanceText("On this phone", in: app).exists, "The online edit requires no local card/report operation.")
+        let edit = try uniqueAcceptanceButton("Edit card", in: app)
+        try revealEarlierControl(edit, in: app)
+        try require(edit.isEnabled, "The original card cannot be edited.")
+        edit.tap()
+        try require(acceptanceText("Make it yours.", in: app).waitForExistence(timeout: 20) && app.buttons["Back to household"].exists,
+            "The existing-card editor did not open.")
+        let name = app.textFields["Card name"]
+        let action = app.textFields["Report button label"]
+        let hours = app.textFields["Mark reports as old after (hours)"]
+        try require(name.value as? String == originalName && action.value as? String == "Report done" && hours.value as? String == "1" &&
+            acceptanceText("Last-done reports", in: app).exists, "The original last-done configuration differs from the preflighted fixture.")
+        try replaceAcceptanceText(name, in: app, replacing: originalName, with: revisedName)
+        try replaceAcceptanceText(action, in: app, replacing: "Report done", with: revisedAction)
+        try require(name.value as? String == revisedName && action.value as? String == revisedAction && hours.value as? String == "1",
+            "The exact revised draft or unchanged one-hour freshness interval is incorrect.")
+        let save = try uniqueAcceptanceButton("Save card changes", in: app)
+        try reveal(save, in: app)
+        try require(save.isEnabled, "The single card save is disabled.")
+        save.tap() // Exactly one configuration change; never tap a report button.
+        try require(waitUntil(30) {
+            app.buttons["Back to dashboard"].exists && !app.buttons["Back to household"].exists &&
+                acceptanceText(revisedName, in: app).exists && !acceptanceText("On this phone", in: app).exists
+        }, "The single edit did not become an accepted revised card; inspect before retrying.")
+        try requireOriginalLastDoneHistory(app)
+        try require(acceptanceText("Card name when reported: Acceptance last done", in: app).exists &&
+            !acceptanceText(revisedAction, in: app).exists, "Editing the card rewrote the original accepted report labels or created new activity.")
+        try safeScreenshot(app, name: "Accepted card edit preserves original report name and action")
+
+        // Reopen the accepted configuration for readback only, then close without saving.
+        let readbackEdit = try uniqueAcceptanceButton("Edit card", in: app)
+        try revealEarlierControl(readbackEdit, in: app)
+        readbackEdit.tap()
+        try require(app.textFields["Card name"].waitForExistence(timeout: 20), "The accepted configuration could not be reopened for readback.")
+        try require(name.value as? String == revisedName && action.value as? String == revisedAction && hours.value as? String == "1" &&
+            acceptanceText("Last-done reports", in: app).exists, "The accepted card edit did not preserve its exact name/action/kind/interval.")
+        try returnToDashboard()
+        try require(waitUntil(30) {
+            acceptanceText("Connected", in: app).exists && app.buttons["Sync now"].exists && app.buttons["Sync now"].isEnabled &&
+                acceptanceText("Reports below are the last accepted household snapshot.", in: app).exists &&
+                !acceptanceText("Card changes on this phone", in: app).exists
+        }, "The revised card is not shown as an idle accepted snapshot.")
+        _ = try uniqueAcceptanceButton("Acceptance last done revised: Updated completion", in: app)
+        try require(!app.buttons["History and corrections for Acceptance last done"].exists &&
+            acceptanceText("Report done", in: app).exists && acceptanceText("Card name when reported: Acceptance last done", in: app).exists,
+            "The dashboard does not retain the original report beneath the accepted revised configuration.")
+        try safeScreenshot(app, name: "Online iPhone revised card with immutable original report")
     }
 
     @MainActor
