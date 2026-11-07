@@ -493,6 +493,54 @@ final class HouseSignalSmokeTests: XCTestCase {
     }
 
     @MainActor
+    func testPasteAcceptancePrimaryCode() throws {
+        try require(ProcessInfo.processInfo.environment["HS_ALLOW_HOSTED_TEST_WRITES"] == "1", "Explicit primary/H2 acceptance authorization is required.")
+        let email = ProcessInfo.processInfo.environment["HS_SMOKE_EMAIL"] ?? ""
+        try require(email.contains("@") && !email.contains("\n"), "Configure the authorized primary identity.")
+        let app = try existingApp() // Preserve the pending request; never cold launch here.
+        let field = app.textFields["Email code"]
+        try require(app.alerts.count == 0 && field.waitForExistence(timeout: 10) &&
+            acceptanceText("Enter the sign-in code sent to \(email).", in: app).exists,
+            "The pending code request does not belong to the configured primary.")
+        try reveal(field, in: app)
+        field.tap()
+        field.press(forDuration: 1.1)
+        let menuPaste = app.menuItems["Paste"].firstMatch
+        let buttonPaste = app.buttons["Paste"].firstMatch
+        try require(waitUntil(5) { menuPaste.exists || buttonPaste.exists }, "Native Paste action did not appear.")
+        if menuPaste.exists { menuPaste.tap() } else { buttonPaste.tap() }
+        let allowPaste = app.alerts.buttons["Allow Paste"].firstMatch
+        let systemAllowPaste = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow Paste"].firstMatch
+        if waitUntil(3, { allowPaste.exists || systemAllowPaste.exists }) {
+            if allowPaste.exists { allowPaste.tap() } else { systemAllowPaste.tap() }
+        }
+        // Do not read the code value, typeText it, capture the screen or attach diagnostics.
+        let label = acceptanceText("Email code", in: app)
+        try require(label.waitForExistence(timeout: 5) && label.isHittable, "Code field label is not tappable.")
+        label.tap()
+        let signIn = try uniqueAcceptanceButton("Sign in", in: app)
+        try reveal(signIn, in: app)
+        try require(waitUntil(5) { signIn.isEnabled }, "Sign-in control is disabled after native Paste.")
+        signIn.tap()
+        try require(acceptanceText("A glance at home.", in: app).waitForExistence(timeout: 30) &&
+            acceptanceText("HouseSignal acceptance test", in: app).exists && !field.exists,
+            "The existing primary household did not load after the single sign-in.")
+        try openLifecycleOwnerSettings(app)
+        try returnLifecycleDashboard(app)
+        try require(waitUntil(30) {
+            acceptanceText("Connected", in: app).exists && app.buttons["Sync now"].exists && app.buttons["Sync now"].isEnabled &&
+                acceptanceText("Reports below are the last accepted household snapshot.", in: app).exists
+        }, "The authenticated owner household is not connected with an accepted snapshot.")
+        try requireLaundryRolledBackToStarted(app)
+        try openAcceptanceReportHistory("Laundry", in: app)
+        try requireLaundryFinishUndoHistory(app)
+        try restoreAcceptanceDashboard(app)
+        print("Primary sign-in retained the exact household owner and accepted Laundry undo history.")
+        // Root supplies the clipboard through protected stdin and clears it immediately
+        // after this single method, including failure. This test never accesses its bytes.
+    }
+
+    @MainActor
     func testRestoredSessionReconnect() throws {
         let app = try existingApp()
         try requireSignedInSetup(app)
@@ -1364,4 +1412,458 @@ final class HouseSignalSmokeTests: XCTestCase {
         // Never activate Delete my account or Sign out; the primary account stays.
     }
 
+    @MainActor
+    func testSignOutAcceptancePrimary() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        try openLifecycleOwnerSettings(app)
+        let signOut = try uniqueAcceptanceButton("Sign out and clear this phone", in: app)
+        try reveal(signOut, in: app)
+        try require(signOut.isEnabled, "Ordinary product sign-out is disabled.")
+        signOut.tap()
+        let alert = app.alerts["Sign out of this phone?"]
+        try require(alert.waitForExistence(timeout: 10) && app.alerts.count == 1, "The exact sign-out dialog did not appear.")
+        let message = "The downloaded household copy and sign-in session will be removed from this phone. Accepted shared history stays in the household."
+        try require(alert.staticTexts.matching(NSPredicate(format: "label == %@", message)).firstMatch.exists,
+            "Sign-out has unexpected consequences or pending changes; left unconfirmed.")
+        let confirms = alert.buttons.matching(NSPredicate(format: "label == %@", "Sign out"))
+        try require(confirms.count == 1 && confirms.firstMatch.isEnabled, "The ordinary sign-out confirmation is ambiguous or disabled.")
+        confirms.firstMatch.tap() // One ordinary product sign-out; never delete account/household.
+        try require(acceptanceText("Welcome home", in: app).waitForExistence(timeout: 30), "Welcome did not appear after the single sign-out.")
+        try require(acceptanceText("Signed out. Cached records and pending reports were erased from this phone.", in: app).exists,
+            "The exact successful online sign-out notice did not appear; inspect before retrying.")
+        try require(!acceptanceText("HouseSignal acceptance test", in: app).exists && !app.buttons["Sync now"].exists,
+            "The household is still visible after sign-out.")
+        try safeScreenshot(app, name: "Ordinary primary sign-out clears the local household")
+        app.terminate()
+        try require(app.wait(for: .notRunning, timeout: 10), "The signed-out process did not stop.")
+        print("Ordinary sign-out cold-launch check: native process notRunning verified.")
+        app.launch()
+        try require(app.wait(for: .runningForeground, timeout: 20), "The signed-out app did not relaunch.")
+        try require(acceptanceText("Welcome home", in: app).waitForExistence(timeout: 30) && app.textFields["Email address"].exists,
+            "The cold launch did not remain signed out.")
+        try require(!acceptanceText("HouseSignal acceptance test", in: app).exists && !app.buttons["Sync now"].exists &&
+            !app.buttons["Reconnect to an existing household"].exists && !app.buttons["Clear damaged sign-in data"].exists,
+            "A session, household copy or credential recovery state reappeared after cold launch.")
+        try safeScreenshot(app, name: "Cold launch stays on Welcome after ordinary sign-out")
+        // Stop on Welcome. Fresh email/code authentication is a separately coordinated stage.
+    }
+
+    @MainActor
+    func testInspectAcceptanceExportSaveDestination() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        try openLifecycleOwnerSettings(app)
+        let export = try uniqueAcceptanceButton("Export household history", in: app)
+        try reveal(export, in: app)
+        try require(export.isEnabled, "The native household export is unavailable.")
+        export.tap() // One authorized read/export; never activate a recipient/share destination.
+        let saveToFiles = app.buttons.matching(NSPredicate(format: "label == %@", "Save to Files"))
+        try require(saveToFiles.firstMatch.waitForExistence(timeout: 20) && saveToFiles.count == 1,
+            "The native Save to Files action is not uniquely exposed; leave the chooser for inspection.")
+        for _ in 0..<3 {
+            if saveToFiles.firstMatch.isHittable { break }
+            let scroll = app.scrollViews.containing(.button, identifier: "Save to Files")
+            try require(scroll.count == 1, "The share action is not reachable through an observed containing scroll view.")
+            scroll.firstMatch.swipeUp(velocity: .slow)
+        }
+        try require(saveToFiles.firstMatch.isHittable && saveToFiles.firstMatch.isEnabled, "Save to Files is not tappable.")
+        saveToFiles.firstMatch.tap() // Opens a destination picker; it does not save the export.
+        let save = app.buttons.matching(NSPredicate(format: "label == %@", "Save"))
+        let cancel = app.buttons.matching(NSPredicate(format: "label == %@", "Cancel"))
+        try require(save.firstMatch.waitForExistence(timeout: 15) && save.count == 1 && cancel.firstMatch.exists,
+            "The expected save destination picker is not exposed; no destination or Save was tapped.")
+        for label in ["On My iPhone", "Browse", "Locations", "iCloud Drive", "Downloads"] {
+            let exact = NSPredicate(format: "label == %@", label)
+            let texts = app.staticTexts.matching(exact)
+            let buttons = app.buttons.matching(exact)
+            print("Export destination inspection: \(label): texts=\(texts.count), buttons=\(buttons.count).")
+            if label == "On My iPhone" {
+                let local = texts.firstMatch.exists ? texts.firstMatch : buttons.firstMatch
+                if local.exists && local.isHittable {
+                    let attachment = XCTAttachment(screenshot: local.screenshot())
+                    attachment.name = "Observed public On My iPhone destination label"
+                    attachment.lifetime = .keepAlways
+                    add(attachment)
+                }
+            }
+        }
+        let namedText = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "house-signal-export-"))
+        let namedField = app.textFields.matching(NSPredicate(format: "value BEGINSWITH %@", "house-signal-export-"))
+        print("Export destination inspection: generated export filename exposed = \(namedText.firstMatch.exists || namedField.firstMatch.exists).")
+        let attachment = XCTAttachment(screenshot: save.firstMatch.screenshot())
+        attachment.name = "Save control inspected but not activated"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        print("Export destination inspection stopped before Save; no local/cloud file completion is claimed.")
+        // Intentionally leave the picker open. Root inspects the observed destination
+        // before a separately coordinated Save or Cancel. No full picker/tree dump:
+        // it can contain account, provider, folder and other personal names.
+    }
+
+    @MainActor
+    private func acceptanceTextSizeControls(_ settings: XCUIApplication) throws -> (XCUIElement, XCUIElement) {
+        settings.activate()
+        try require(settings.wait(for: .runningForeground, timeout: 20), "Text-size Settings did not reach the foreground.")
+        let toggles = settings.switches.matching(NSPredicate(format: "label == %@", "Larger Accessibility Sizes"))
+        if toggles.count != 1 || settings.sliders.count != 1 {
+            let backLabels = ["Settings", "Back", "Accessibility", "Display & Text Size", "Larger Text", "Mobile Service", "Wi-Fi", "Wi‑Fi"]
+            for _ in 0..<8 {
+                if settings.navigationBars["Settings"].exists { break }
+                let back = settings.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", backLabels)).firstMatch
+                try require(back.exists && back.isHittable, "An unsupported Settings page prevents text-size restoration.")
+                back.tap()
+            }
+            try require(settings.navigationBars["Settings"].exists, "Settings root is unavailable for text-size restoration.")
+            // Start from the known upper part of Settings before finding Accessibility.
+            for _ in 0..<30 {
+                let wifi = settings.staticTexts.matching(NSPredicate(format: "label IN %@", ["Wi-Fi", "Wi‑Fi"])).firstMatch
+                if wifi.exists && wifi.isHittable { break }
+                settings.swipeDown(velocity: .slow)
+            }
+            for label in ["Accessibility", "Display & Text Size", "Larger Text"] {
+                let texts = settings.staticTexts.matching(NSPredicate(format: "label == %@", label))
+                let buttons = settings.buttons.matching(NSPredicate(format: "label == %@", label))
+                var target: XCUIElement?
+                for _ in 0..<30 {
+                    if texts.count == 1 && texts.firstMatch.isHittable { target = texts.firstMatch; break }
+                    if buttons.count == 1 && buttons.firstMatch.isHittable { target = buttons.firstMatch; break }
+                    settings.swipeUp(velocity: .slow)
+                }
+                guard let target else { throw SmokeFailure.prerequisite("The exact public text-size navigation control is unavailable.") }
+                target.tap()
+            }
+        }
+        try require(toggles.firstMatch.waitForExistence(timeout: 10) && toggles.count == 1 && settings.sliders.count == 1,
+            "The observed text-size switch and single slider are unavailable.")
+        return (toggles.firstMatch, settings.sliders.firstMatch)
+    }
+
+    @MainActor
+    func testRestoreAcceptanceTextSizeBaseline() throws {
+        // Recovery is independent of the product's current scroll position.
+        // Restore the previously captured OS baseline before any app navigation.
+        try require(ProcessInfo.processInfo.environment["HS_ALLOW_HOSTED_TEST_WRITES"] == "1",
+            "This focused acceptance-settings recovery requires the explicit test opt-in.")
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        let (toggle, slider) = try acceptanceTextSizeControls(settings)
+        @MainActor func capture(_ prefix: String) {
+            print("\(prefix) Larger Accessibility Sizes=\(toggle.value as? String ?? "<missing>") normalizedSliderPosition=\(slider.normalizedSliderPosition) publicSliderValue=\(slider.value as? String ?? "<missing>")")
+            for (name, element) in [("Larger Accessibility Sizes", toggle), ("Text size slider", slider)] where element.isHittable {
+                let attachment = XCTAttachment(screenshot: element.screenshot())
+                attachment.name = "\(prefix) \(name)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+        }
+        capture("TEXT_RECOVERY_OBSERVED")
+        var finalSettingsCapturePending = true
+        defer { if finalSettingsCapturePending { capture("TEXT_RECOVERY_FINAL") } }
+        try require(toggle.value as? String == "0", "The previously observed off state changed; inspect before another toggle.")
+        try require(slider.isHittable && slider.isEnabled && slider.normalizedSliderPosition.isFinite,
+            "The public text-size slider is not available for focused baseline restoration.")
+        if abs(slider.normalizedSliderPosition - 0.5) >= 0.001 || slider.value as? String != "50\u{00a0}%" {
+            slider.adjust(toNormalizedSliderPosition: 0.5)
+        }
+        try require(waitUntil(10) {
+            toggle.value as? String == "0" && abs(slider.normalizedSliderPosition - 0.5) < 0.001 &&
+                slider.value as? String == "50\u{00a0}%"
+        }, "The one focused text-size adjustment did not restore off/0.5/50%; actual controls were captured.")
+        capture("TEXT_RECOVERY_BASELINE_RESTORED")
+        finalSettingsCapturePending = false
+        let app = try existingApp()
+        let dashboard = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Dashboard")).firstMatch
+        try revealExtendedHistory(dashboard, in: app, earlier: true)
+        dashboard.tap()
+        try require(acceptanceText("A glance at home.", in: app).waitForExistence(timeout: 20) &&
+            acceptanceText("HouseSignal acceptance test", in: app).exists,
+            "The original OS baseline is restored, but the synthetic dashboard did not return.")
+        try safeScreenshot(app, name: "Text recovery baseline household dashboard")
+        print("TEXT_RECOVERY_DASHBOARD_RESTORED no product mutation performed.")
+    }
+
+    @MainActor
+    func testAcceptanceEnlargedTextAndRestore() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        let (initialToggle, initialSlider) = try acceptanceTextSizeControls(settings)
+        let initialPublicValue = initialSlider.value as? String
+        try require(initialToggle.value as? String == "0" && abs(initialSlider.normalizedSliderPosition - 0.5) < 0.001 &&
+            initialPublicValue == "50\u{00a0}%", "The previously observed off/0.5/50% text-size baseline changed; no setting was modified.")
+
+        @MainActor func requireReachable(_ element: XCUIElement, earlier: Bool = false) throws {
+            do {
+                try require(element.waitForExistence(timeout: 20), "An essential enlarged-text control is absent.")
+                for attempt in 0...12 {
+                    if element.isHittable { return }
+                    let scroll = app.scrollViews.firstMatch
+                    try require(scroll.exists, "The enlarged-text scroll area is absent.")
+                    let target = element.frame
+                    let viewport = app.frame.intersection(scroll.frame)
+                    let coordinates = [target.minX, target.minY, target.width, target.height,
+                        viewport.minX, viewport.minY, viewport.width, viewport.height]
+                    try require(coordinates.allSatisfy { $0.isFinite } && target.width > 0 && target.height > 0 &&
+                        !viewport.isNull && viewport.width > 0 && viewport.height > 0,
+                        "An invalid enlarged-text frame prevents a safe scroll direction.")
+                    try require(attempt < 12, "An essential enlarged-text control remained unreachable after twelve frame-guided scrolls.")
+                    if target.maxY > viewport.maxY {
+                        scroll.swipeUp(velocity: .slow)
+                    } else if target.minY < viewport.minY {
+                        scroll.swipeDown(velocity: .slow)
+                    } else if earlier {
+                        scroll.swipeDown(velocity: .slow)
+                    } else {
+                        scroll.swipeUp(velocity: .slow)
+                    }
+                }
+            } catch {
+                print("ENLARGED_TEXT_UNREACHABLE targetFrame=\(element.frame) appFrame=\(app.frame)")
+                try safeScreenshot(app, name: "Enlarged text unreachable control before cleanup")
+                throw error
+            }
+        }
+        @MainActor func restoreDashboard() throws {
+            let dialog = app.alerts["Sign out of this phone?"]
+            if dialog.exists {
+                let cancel = dialog.buttons.matching(NSPredicate(format: "label == %@", "Cancel"))
+                try require(cancel.count == 1 && cancel.firstMatch.isHittable, "The known sign-out dialog cannot be cancelled.")
+                cancel.firstMatch.tap()
+                try require(waitUntil(5) { !dialog.exists }, "The sign-out dialog did not close after Cancel.")
+            }
+            try require(app.alerts.count == 0, "An unexpected dialog remains; no unknown action was activated.")
+            let editorBack = app.buttons["Back to household"]
+            if editorBack.exists {
+                try requireReachable(editorBack, earlier: true)
+                try require(editorBack.isEnabled, "The unchanged editor cannot be closed.")
+                editorBack.tap()
+                try require(app.buttons["Back to dashboard"].waitForExistence(timeout: 10), "Existing-card history did not return.")
+            }
+            let historyBack = app.buttons["Back to dashboard"]
+            if historyBack.exists {
+                try requireReachable(historyBack, earlier: true)
+                historyBack.tap()
+            }
+            if !acceptanceText("A glance at home.", in: app).exists {
+                let dashboard = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Dashboard")).firstMatch
+                try requireReachable(dashboard, earlier: true)
+                dashboard.tap()
+            }
+            try require(acceptanceText("A glance at home.", in: app).waitForExistence(timeout: 20) &&
+                acceptanceText("HouseSignal acceptance test", in: app).exists, "The exact synthetic dashboard did not return.")
+        }
+        @MainActor func cropControls(_ toggle: XCUIElement, _ slider: XCUIElement, prefix: String) {
+            for (name, control) in [("Larger Accessibility Sizes", toggle), ("Text size slider", slider)] where control.isHittable {
+                let crop = XCTAttachment(screenshot: control.screenshot())
+                crop.name = "\(prefix) \(name)"
+                crop.lifetime = .keepAlways
+                add(crop)
+            }
+        }
+        @MainActor func setLargerSizes(_ toggle: XCUIElement, to expected: String) throws {
+            try require(toggle.value as? String == "0" || toggle.value as? String == "1", "The exact text-size switch has no Boolean state.")
+            if toggle.value as? String != expected {
+                try require(toggle.isHittable && toggle.isEnabled && toggle.frame.width > 100 && toggle.frame.height > 0,
+                    "The observed right-edge text-size toggle is not reachable.")
+                toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
+                try require(waitUntil(10) { toggle.value as? String == expected }, "The one text-size toggle tap did not reach its requested state.")
+            }
+        }
+
+        // Armed only after the complete original baseline was verified. Even a
+        // failed product check restores the Boolean first, then its slider range.
+        defer {
+            do {
+                let (toggle, slider) = try acceptanceTextSizeControls(settings)
+                try setLargerSizes(toggle, to: "0")
+                if abs(slider.normalizedSliderPosition - 0.5) >= 0.001 || slider.value as? String != initialPublicValue {
+                    try require(slider.isHittable && slider.isEnabled, "The baseline slider cannot be restored.")
+                    slider.adjust(toNormalizedSliderPosition: 0.5)
+                }
+                try require(waitUntil(10) {
+                    toggle.value as? String == "0" && abs(slider.normalizedSliderPosition - 0.5) < 0.001 &&
+                        slider.value as? String == initialPublicValue
+                }, "Original text-size settings were not restored exactly; stop further acceptance work.")
+                cropControls(toggle, slider, prefix: "Restored text baseline")
+                print("TEXT_BASELINE_RESTORED Larger Accessibility Sizes=0 normalizedSliderPosition=0.5 publicSliderValue=50%")
+                app.activate()
+                try require(app.wait(for: .runningForeground, timeout: 20), "HouseSignal did not return after text-size restoration.")
+                try restoreDashboard()
+                try safeScreenshot(app, name: "Restored text baseline household dashboard")
+                print("TEXT_BASELINE_RESTORED_DASHBOARD primary household returned without a product mutation.")
+            } catch {
+                print("TEXT_BASELINE_CLEANUP_ERROR \(error)")
+                app.activate()
+                XCTFail("Text-size cleanup or dashboard restoration failed; inspect actual settings before further work.")
+            }
+        }
+
+        try setLargerSizes(initialToggle, to: "1")
+        try require(initialSlider.isHittable && initialSlider.isEnabled, "The enlarged-text slider is not reachable.")
+        initialSlider.adjust(toNormalizedSliderPosition: 1.0)
+        @MainActor func observedEnlargement() -> Bool {
+            let position = initialSlider.normalizedSliderPosition
+            let value = (initialSlider.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard value.hasSuffix("%"),
+                let percentage = Double(String(value.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+            return initialToggle.value as? String == "1" && position.isFinite && position >= 0.8 && position <= 1 &&
+                percentage >= 80 && percentage <= 100 && abs(Double(position) - percentage / 100) <= 0.011
+        }
+        _ = waitUntil(10) { observedEnlargement() }
+        let observedToggle = initialToggle.value as? String ?? "<missing>"
+        let observedPosition = initialSlider.normalizedSliderPosition
+        let observedValue = initialSlider.value as? String ?? "<missing>"
+        print("ENLARGED_TEXT_OBSERVED Larger Accessibility Sizes=\(observedToggle) normalizedSliderPosition=\(observedPosition) publicSliderValue=\(observedValue)")
+        cropControls(initialToggle, initialSlider, prefix: "Enlarged text observed settings")
+        try require(observedEnlargement(), "The observed text setting did not reach the enlarged-text threshold with a matching public percentage; actual controls were captured before cleanup.")
+        print("ENLARGED_TEXT_VERIFIED actual setting meets the normalized >=0.8 and matching public >=80% threshold; no absolute maximum claim.")
+        app.activate()
+        try require(app.wait(for: .runningForeground, timeout: 20), "HouseSignal did not return with enlarged text.")
+        let connected = acceptanceText("Connected", in: app)
+        print("ENLARGED_TEXT_INITIAL ConnectedFrame=\(connected.frame) appFrame=\(app.frame)")
+        try safeScreenshot(app, name: "Enlarged text initial dashboard before navigation")
+        try requireReachable(connected, earlier: true)
+        try safeScreenshot(app, name: "Enlarged text dashboard status")
+        let report = try uniqueAcceptanceButton("Acceptance last done revised: Updated completion", in: app)
+        try requireReachable(report)
+        try require(report.isEnabled, "The essential enlarged report control is disabled.")
+        try safeScreenshot(app, name: "Enlarged text revised card report control")
+
+        let laundry = try uniqueAcceptanceButton("History and corrections for Laundry", in: app)
+        try requireReachable(laundry)
+        laundry.tap()
+        try require(acceptanceText("Household history", in: app).waitForExistence(timeout: 20), "Laundry history did not open at enlarged text.")
+        try requireLaundryFinishUndoHistory(app)
+        let reference = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Withdraws: Laundry — Cycle finished by Acceptance Owner, ")).firstMatch
+        try requireReachable(reference)
+        try safeScreenshot(app, name: "Enlarged text Laundry correction reference")
+        try requireReachable(acceptanceText("Cycle finished", in: app))
+        try safeScreenshot(app, name: "Enlarged text retained finished report")
+        try requireReachable(acceptanceText("Laundry started", in: app))
+        try safeScreenshot(app, name: "Enlarged text retained started report")
+        try restoreDashboard()
+
+        let revisedHistory = try uniqueAcceptanceButton("History and corrections for Acceptance last done revised", in: app)
+        try requireReachable(revisedHistory)
+        revisedHistory.tap()
+        let edit = try uniqueAcceptanceButton("Edit card", in: app)
+        try requireReachable(edit, earlier: true)
+        edit.tap()
+        let name = app.textFields["Card name"]
+        let action = app.textFields["Report button label"]
+        let hours = app.textFields["Mark reports as old after (hours)"]
+        try require(name.waitForExistence(timeout: 20) && name.value as? String == "Acceptance last done revised" &&
+            action.value as? String == "Updated completion" && hours.value as? String == "1", "The unchanged editor fields are not exact.")
+        try requireReachable(name)
+        try safeScreenshot(app, name: "Enlarged text existing card name field")
+        try requireReachable(action)
+        try safeScreenshot(app, name: "Enlarged text report-label field")
+        let save = try uniqueAcceptanceButton("Save card changes", in: app)
+        try requireReachable(save)
+        try require(save.isEnabled && hours.exists, "The unchanged editor save/interval controls are unavailable.")
+        try safeScreenshot(app, name: "Enlarged text editor interval and save control not activated")
+        try requireReachable(app.buttons["Back to household"], earlier: true)
+        try safeScreenshot(app, name: "Enlarged text editor back navigation")
+        try restoreDashboard() // No field typing and no Save tap.
+
+        let household = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Household")).firstMatch
+        try requireReachable(household, earlier: true)
+        household.tap()
+        try require(acceptanceText("Your shared space.", in: app).waitForExistence(timeout: 20) &&
+            acceptanceText("HouseSignal acceptance test", in: app).exists && !acceptanceText("Invitation code", in: app).exists,
+            "Unexpected household or an exposed invitation prevents the scoped settings captures.")
+        let exportBody = acceptanceText("Export an up-to-date copy of the accepted shared history, including who reported it, times, and correction references.", in: app)
+        try requireReachable(exportBody)
+        try safeScreenshot(app, name: "Enlarged text household export explanation")
+        let export = try uniqueAcceptanceButton("Export household history", in: app)
+        try requireReachable(export)
+        try require(export.isEnabled, "The enlarged export control is unavailable.")
+        try safeScreenshot(app, name: "Enlarged text export control not activated")
+        let signOut = try uniqueAcceptanceButton("Sign out and clear this phone", in: app)
+        try requireReachable(signOut)
+        signOut.tap() // Only opens the ordinary sign-out confirmation.
+        let dialog = app.alerts["Sign out of this phone?"]
+        try require(dialog.waitForExistence(timeout: 10) && app.alerts.count == 1, "The exact sign-out confirmation did not appear.")
+        let message = "The downloaded household copy and sign-in session will be removed from this phone. Accepted shared history stays in the household."
+        try require(dialog.staticTexts.matching(NSPredicate(format: "label == %@", message)).firstMatch.exists,
+            "The sign-out consequences differ from the no-pending fixture.")
+        let cancel = dialog.buttons["Cancel"]
+        try require(cancel.isHittable && dialog.buttons["Sign out"].isHittable, "The enlarged confirmation actions are not reachable.")
+        try safeScreenshot(app, name: "Enlarged text sign-out explanation and Cancel")
+        cancel.tap()
+        try require(waitUntil(5) { !dialog.exists }, "The sign-out dialog did not close after Cancel.")
+        let deletionBody = acceptanceText("Delete the household to remove its shared cards, history, invitations, and memberships for both adults.", in: app)
+        try requireReachable(deletionBody)
+        try safeScreenshot(app, name: "Enlarged text household deletion explanation")
+        let deletion = try uniqueAcceptanceButton("Delete household and its records", in: app)
+        try requireReachable(deletion)
+        try safeScreenshot(app, name: "Enlarged text household deletion control not activated")
+        let accountBody = acceptanceText("Deleting your account removes your sign-in account. Facts you shared with the household remain, attributed to “Deleted member”.", in: app)
+        try requireReachable(accountBody)
+        try safeScreenshot(app, name: "Enlarged text account-deletion explanation")
+        try restoreDashboard()
+        print("ENLARGED_TEXT_FLOWS_COMPLETED no report, save, export, invitation, sign-out or deletion was confirmed.")
+    }
+
+    @MainActor
+    func testInspectAcceptanceTextSizeSettings() throws {
+        let app = try authorizedAcceptanceReportDashboard()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        defer { app.activate() }
+        settings.activate()
+        try require(settings.wait(for: .runningForeground, timeout: 20), "Settings did not open for read-only text-size inspection.")
+        let backLabels = ["Settings", "Back", "General", "Accessibility", "Display & Text Size", "Larger Text", "Mobile Service", "Wi-Fi", "Wi‑Fi"]
+        for _ in 0..<8 {
+            if settings.navigationBars["Settings"].exists { break }
+            let back = settings.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", backLabels)).firstMatch
+            try require(back.exists && back.isHittable, "An unsupported Settings page prevents safe navigation.")
+            back.tap()
+        }
+        try require(settings.navigationBars["Settings"].exists, "Settings root did not appear after bounded navigation.")
+
+        @MainActor func openPublicPage(_ label: String, expectedChild: String) throws {
+            let texts = settings.staticTexts.matching(NSPredicate(format: "label == %@", label))
+            let buttons = settings.buttons.matching(NSPredicate(format: "label == %@", label))
+            var selected: XCUIElement?
+            for _ in 0..<8 {
+                if texts.count == 1 && texts.firstMatch.isHittable { selected = texts.firstMatch; break }
+                if buttons.count == 1 && buttons.firstMatch.isHittable { selected = buttons.firstMatch; break }
+                settings.swipeUp(velocity: .slow)
+            }
+            guard let selected else { throw SmokeFailure.prerequisite("The exact public text-size navigation label is not reachable.") }
+            let rows = settings.cells.containing(.staticText, identifier: label)
+            try require(rows.count <= 1 && (rows.count == 0 || rows.firstMatch.switches.count == 0), "Refusing to navigate through a settings switch row.")
+            selected.tap()
+            let expected = NSPredicate(format: "label == %@", expectedChild)
+            try require(waitUntil(10) {
+                settings.staticTexts.matching(expected).firstMatch.exists || settings.switches.matching(expected).firstMatch.exists
+            }, "The expected public text-size page did not open.")
+        }
+
+        try openPublicPage("Accessibility", expectedChild: "Display & Text Size")
+        try openPublicPage("Display & Text Size", expectedChild: "Larger Text")
+        try openPublicPage("Larger Text", expectedChild: "Larger Accessibility Sizes")
+        let switches = settings.switches.matching(NSPredicate(format: "label == %@", "Larger Accessibility Sizes"))
+        try require(switches.count == 1 && settings.sliders.count == 1, "The exact text-size controls are absent or ambiguous.")
+        let toggle = switches.firstMatch
+        let slider = settings.sliders.firstMatch
+        let enabled = toggle.value as? String
+        let position = slider.normalizedSliderPosition
+        try require(enabled == "0" || enabled == "1", "The text-size option did not expose a Boolean baseline.")
+        try require(position.isFinite && position >= 0 && position <= 1, "The text-size slider did not expose a valid normalized baseline.")
+        let publicValue = slider.value as? String ?? ""
+        let baseline = "Larger Accessibility Sizes=\(enabled!)\nnormalizedSliderPosition=\(position)\npublicSliderValue=\(publicValue)"
+        print("Text-size baseline:\n\(baseline)")
+        let recorded = XCTAttachment(string: baseline)
+        recorded.name = "Original public text-size baseline for exact restoration"
+        recorded.lifetime = .keepAlways
+        add(recorded)
+        for (name, control) in [("Larger Accessibility Sizes", toggle), ("Text size slider", slider)] {
+            print("Text-size inspection: \(name) frame=\(control.frame), hittable=\(control.isHittable).")
+            if control.isHittable {
+                let crop = XCTAttachment(screenshot: control.screenshot())
+                crop.name = "Read-only \(name) control geometry"
+                crop.lifetime = .keepAlways
+                add(crop)
+            }
+        }
+        print("Text-size inspection complete; no slider or accessibility switch was changed.")
+    }
 }
