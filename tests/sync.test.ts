@@ -7,6 +7,24 @@ import { activity, ids, nodeDatabase, operation, snapshot } from './storage-help
 
 const scope = { userId: ids.user, householdId: ids.household };
 
+test('server failure is visible and preserves the cached snapshot and pending queue', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot());
+    await store.enqueue(operation());
+    const statuses: [SyncStatus,string?][] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => { throw new SyncError('server','Household service is unavailable.'); },
+      apply: async () => { throw new Error('Must not upload before authorization.'); },
+    }, { onStatus: (status, detail) => statuses.push([status,detail]) });
+    await sync.sync();
+    assert.deepEqual(statuses.at(-1), ['error','Household service is unavailable.']);
+    assert.equal((await store.read()).snapshot?.household.id, ids.household);
+    assert.equal((await store.read()).outbox[0]?.status, 'pending');
+  } finally { await db.close(); }
+});
+
 test('lost response after server acceptance retries the same operation without a second event', async () => {
   const db = nodeDatabase();
   try {

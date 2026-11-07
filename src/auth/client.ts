@@ -19,9 +19,13 @@ export const configurationError = !url || !key
     ? 'Supabase must use an HTTPS project URL.'
     : null;
 
+// Explicit key lets the recovery flow erase damaged credentials without reading them.
+export const authStorageKey = configurationError ? null : `sb-${new URL(url!).hostname.split('.')[0]}-auth-token`;
+
 export const supabase = configurationError ? null : createClient(url!, key!, {
   auth: {
     storage: secureStorage,
+    storageKey: authStorageKey!,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

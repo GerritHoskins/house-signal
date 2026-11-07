@@ -21,9 +21,11 @@ export interface Activity {
   operationId: string;
   householdId: string;
   cardId: string;
+  cardName: string;
   actorId: string | null;
   actorName: string;
   action: ReportAction | 'corrected' | 'dismissed';
+  actionLabel: string;
   source: 'human';
   eventAt: string;
   acceptedAt: string;
@@ -46,7 +48,7 @@ export interface Snapshot {
 interface OperationBase { id: string; householdId: string }
 export type Operation = OperationBase & (
   | { kind: 'card.upsert'; payload: CardConfig & { expectedRevision: number | null } }
-  | { kind: 'report'; payload: { cardId: string; action: ReportAction; eventAt: string; cycleId: string | null; expectedRevision: number | null } }
+  | { kind: 'report'; payload: { cardId: string; cardName: string; action: ReportAction; actionLabel: string; eventAt: string; cycleId: string | null; expectedRevision: number | null } }
   | { kind: 'correct' | 'resolve'; payload: { cardId: string; targetId: string; eventAt: string; expectedRevision: number | null } }
 );
 export interface OperationResult {

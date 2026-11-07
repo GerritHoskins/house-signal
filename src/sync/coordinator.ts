@@ -6,7 +6,7 @@ export interface SyncRemote {
   apply(operation: Operation): Promise<OperationResult>;
 }
 export class SyncError extends Error {
-  constructor(readonly kind: 'unauthorized' | 'revoked' | 'network', message: string) {
+  constructor(readonly kind: 'unauthorized' | 'revoked' | 'network' | 'server', message: string) {
     super(message);
     this.name = 'SyncError';
   }
@@ -72,7 +72,7 @@ export class SyncCoordinator {
           return;
         }
         this.callbacks.onStatus?.(error instanceof SyncError ?
-          (error.kind === 'unauthorized' ? 'session-expired' : 'offline') : 'error', message);
+          (error.kind === 'unauthorized' ? 'session-expired' : error.kind === 'network' ? 'offline' : 'error') : 'error', message);
         // Keep the same operations, including ones accepted before a lost response.
         return;
       }

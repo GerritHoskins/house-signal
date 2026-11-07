@@ -5,7 +5,8 @@ import { SyncError } from '../sync/coordinator';
 export function remoteError(error: { message: string; code?: string; status?: number }): SyncError {
   const kind = error.code === 'PGRST301' || error.code === 'PGRST303' || error.status === 401 ? 'unauthorized'
     : error.code === '42501' ? 'revoked'
-    : 'network';
+    : error.status === 0 || (error.status === undefined && !error.code) ? 'network'
+    : 'server';
   return new SyncError(kind, error.message);
 }
 

@@ -2,13 +2,13 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import type { Card, OutboxEntry } from '../domain/types';
 import { Body, Button, Caption, Heading, Panel, Tag, styles } from './components';
-import { actionText, cardEntries, dateTime, elapsed, nextReport, reportState } from './format';
+import { actionText, cardEntries, dateTime, elapsed, nextReport, originalCardName, reportedCardName, reportState } from './format';
 import type { HouseSignalViewProps } from './types';
 
 export function QueueEntry({ entry, card }: { entry: OutboxEntry; card?: Card }) {
   const { operation } = entry;
   const text = operation.kind === 'card.upsert' ? `Card: ${operation.payload.name}`
-    : operation.kind === 'report' ? card ? actionText(operation.payload.action, card) : 'Activity report'
+    : operation.kind === 'report' ? `${originalCardName(operation.payload)}: ${actionText(operation.payload)}`
       : operation.kind === 'correct' ? 'Withdraw report' : 'Dismiss conflict';
   return <View style={styles.stack}>
     <Tag text={entry.status === 'pending' ? 'Pending — saved on this phone' : entry.status === 'rejected' ? 'Rejected — not shared' : 'Conflict — needs a decision'} warning={entry.status !== 'pending'} />
@@ -49,9 +49,10 @@ export function Dashboard(props: HouseSignalViewProps & { onOpenCard(card: Card)
       return <Panel key={card.id}>
         <View style={styles.spread}><Heading>{card.name}</Heading><Tag text={card.kind === 'laundry' ? 'Laundry' : card.kind === 'last_done' ? 'Last done' : 'Event'} /></View>
         {state.last ? <>
-          <Text style={styles.body}>{actionText(state.last.action, card)}</Text>
+          <Text style={styles.body}>{actionText(state.last)}</Text>
           <Text style={styles.heading}>{elapsed(state.last.eventAt, props.now)}</Text>
           <Caption>Reported by {state.last.actorName}{'\n'}{dateTime(state.last.eventAt)}</Caption>
+          {reportedCardName(state.last, card) ? <Caption>{reportedCardName(state.last, card)}</Caption> : null}
           {state.old ? <Tag text="Old report — current situation unknown" warning /> : state.fresh.state === 'clock-skew' ? <Tag text="Phone time differs — check report time" warning /> : <Caption>A person’s report, not a check of the current situation.</Caption>}
         </> : <><Body>No activity reported yet.</Body><Caption>This does not mean it has not happened.</Caption></>}
         {card.kind === 'laundry' ? <Caption>{card.phase === 'started' ? 'Cycle completion has not been reported.' : card.phase === 'finished' ? 'Removal has not been reported.' : card.phase === 'removed' ? 'Last cycle was reported removed.' : 'No active laundry cycle reported.'}</Caption> : null}

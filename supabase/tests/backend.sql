@@ -57,7 +57,8 @@ select set_config('test.cardop',jsonb_build_object('id','20000000-0000-4000-8000
  'kind','card.upsert','payload',jsonb_build_object('id','30000000-0000-4000-8000-000000000001','name','Plants','kind','last_done','preset','plants','actionLabel','Watered','freshnessHours',72,'expectedRevision',null))::text,true);
 select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.cardop')::jsonb)->>'status' = 'accepted','create card');
 select set_config('test.report',jsonb_build_object('id','20000000-0000-4000-8000-000000000002','householdId',current_setting('test.house'),
- 'kind','report','payload',jsonb_build_object('cardId','30000000-0000-4000-8000-000000000001','action','done','eventAt','2026-11-07T09:00:00Z','cycleId',null,'expectedRevision',null))::text,true);
+ 'kind','report','payload',jsonb_build_object('cardId','30000000-0000-4000-8000-000000000001','cardName','Plants','action','done','actionLabel','Watered','eventAt','2026-11-07T09:00:00Z','cycleId',null,
+ 'expectedRevision',(select revision from public.cards where id = '30000000-0000-4000-8000-000000000001')))::text,true);
 select set_config('test.receipt',public.hs_apply_operation(current_setting('test.report')::jsonb)::text,true);
 select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.report')::jsonb) = current_setting('test.receipt')::jsonb,'retry returns existing receipt');
 select pg_temp.assert_true((select count(*) = 1 from public.activities),'retry does not duplicate');
@@ -86,7 +87,7 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001'
 select pg_temp.assert_true(public.hs_apply_operation(jsonb_build_object('id','20000000-0000-4000-8000-000000000006','householdId',current_setting('test.house'),
  'kind','card.upsert','payload',jsonb_build_object('id','30000000-0000-4000-8000-000000000002','name','Laundry','kind','laundry','preset','laundry','actionLabel','Report','freshnessHours',null,'expectedRevision',null)))->>'status' = 'accepted','create laundry');
 select set_config('test.start',jsonb_build_object('id','20000000-0000-4000-8000-000000000007','householdId',current_setting('test.house'),'kind','report','payload',jsonb_build_object(
- 'cardId','30000000-0000-4000-8000-000000000002','action','started','eventAt','2026-11-07T10:03:00Z','cycleId','40000000-0000-4000-8000-000000000001',
+ 'cardId','30000000-0000-4000-8000-000000000002','cardName','Laundry','action','started','actionLabel','Report','eventAt','2026-11-07T10:03:00Z','cycleId','40000000-0000-4000-8000-000000000001',
  'expectedRevision',(select revision from public.cards where id = '30000000-0000-4000-8000-000000000002')))::text,true);
 select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.start')::jsonb)->>'status' = 'accepted','start laundry');
 select set_config('test.conflict',jsonb_set(current_setting('test.start')::jsonb,'{id}','"20000000-0000-4000-8000-000000000008"')::text,true);
@@ -94,7 +95,7 @@ select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.confl
 select pg_temp.assert_true((select phase = 'started' from public.cards where id = '30000000-0000-4000-8000-000000000002'),'conflict cannot change laundry');
 select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.conflict')::jsonb)->>'status' = 'conflict','conflict retry stable');
 select set_config('test.finish',jsonb_build_object('id','20000000-0000-4000-8000-000000000009','householdId',current_setting('test.house'),'kind','report','payload',jsonb_build_object(
- 'cardId','30000000-0000-4000-8000-000000000002','action','finished','eventAt','2026-11-07T10:04:00Z','cycleId','40000000-0000-4000-8000-000000000001',
+ 'cardId','30000000-0000-4000-8000-000000000002','cardName','Laundry','action','finished','actionLabel','Report','eventAt','2026-11-07T10:04:00Z','cycleId','40000000-0000-4000-8000-000000000001',
  'expectedRevision',(select revision from public.cards where id = '30000000-0000-4000-8000-000000000002')))::text,true);
 select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.finish')::jsonb)->>'status' = 'accepted','finish laundry');
 select set_config('test.undo_start',jsonb_build_object('id','20000000-0000-4000-8000-000000000010','householdId',current_setting('test.house'),'kind','correct','payload',jsonb_build_object(
@@ -172,5 +173,42 @@ select pg_temp.assert_true((select count(*) = 0 from public.activities),'househo
 select pg_temp.assert_true((select count(*) = 0 from private.operation_receipts),'household deletion removes receipts');
 select pg_temp.expect_denied('select public.hs_apply_operation(''' || current_setting('test.report') || '''::jsonb)');
 select pg_temp.expect_denied('select public.hs_snapshot(''' || current_setting('test.house') || ''')');
+
+-- Card edits must not rewrite what earlier reports meant. A queued report
+-- captured under the old configuration gets a durable, visible rejection.
+select set_config('test.labels_house',public.hs_create_household('History fixture','Owner')::text,true);
+select set_config('test.labels_card',jsonb_build_object('id','20000000-0000-4000-8000-000000000021','householdId',current_setting('test.labels_house'),
+ 'kind','card.upsert','payload',jsonb_build_object('id','30000000-0000-4000-8000-000000000021','name','Kitchen plants','kind','event','preset','custom','actionLabel','Watered','freshnessHours',null,'expectedRevision',null))::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.labels_card')::jsonb)->>'status' = 'accepted','create editable event card');
+select set_config('test.original_report',jsonb_build_object('id','20000000-0000-4000-8000-000000000022','householdId',current_setting('test.labels_house'),
+ 'kind','report','payload',jsonb_build_object('cardId','30000000-0000-4000-8000-000000000021','cardName','Kitchen plants','action','done','actionLabel','Watered',
+ 'eventAt','2026-11-07T11:00:00Z','cycleId',null,'expectedRevision',(select revision from public.cards where id='30000000-0000-4000-8000-000000000021')))::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.original_report')::jsonb)->>'status' = 'accepted','original configuration report accepted');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(current_setting('test.original_report')::jsonb,'{id}','"20000000-0000-4000-8000-000000000023"'))->>'status' = 'accepted','distinct event reports sharing configuration revision remain accepted');
+select pg_temp.assert_true((select count(*)=2 from public.activities where household_id=current_setting('test.labels_house')::uuid),'distinct event reports are preserved before editing');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(jsonb_set(jsonb_set(current_setting('test.labels_card')::jsonb,
+ '{id}','"20000000-0000-4000-8000-000000000024"'),'{payload,name}','"Balcony plants"'),'{payload,actionLabel}','"Pruned"'),
+ '{payload,expectedRevision}',to_jsonb((select revision from public.cards where id='30000000-0000-4000-8000-000000000021'))))->>'status' = 'accepted','card name and action can be edited');
+select pg_temp.assert_true((select bool_and(card_name='Kitchen plants' and action_label='Watered') from public.activities where household_id=current_setting('test.labels_house')::uuid),'editing preserves immutable activity name and action');
+select set_config('test.stale_report',jsonb_set(current_setting('test.original_report')::jsonb,'{id}','"20000000-0000-4000-8000-000000000025"')::text,true);
+select set_config('test.stale_receipt',public.hs_apply_operation(current_setting('test.stale_report')::jsonb)::text,true);
+select pg_temp.assert_true(current_setting('test.stale_receipt')::jsonb->>'status' = 'rejected','offline report with stale metadata is rejected');
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.stale_report')::jsonb)=current_setting('test.stale_receipt')::jsonb,'stale report rejection remains idempotent');
+select pg_temp.assert_true((select count(*)=2 from public.activities where household_id=current_setting('test.labels_house')::uuid),'stale metadata does not fabricate a differently labelled activity');
+select set_config('test.new_report',jsonb_set(jsonb_set(jsonb_set(jsonb_set(current_setting('test.original_report')::jsonb,
+ '{id}','"20000000-0000-4000-8000-000000000026"'),'{payload,cardName}','"Balcony plants"'),'{payload,actionLabel}','"Pruned"'),
+ '{payload,expectedRevision}',to_jsonb((select revision from public.cards where id='30000000-0000-4000-8000-000000000021')))::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.new_report')::jsonb,'{id}','"20000000-0000-4000-8000-000000000027"'),
+ '{payload,expectedRevision}',current_setting('test.original_report')::jsonb#>'{payload,expectedRevision}'))->>'status'='rejected','current labels cannot bypass a stale configuration revision');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.new_report')::jsonb,'{id}','"20000000-0000-4000-8000-000000000028"'),
+ '{payload,actionLabel}','"Watered"'))->>'status'='rejected','current revision cannot bypass a stale action label');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(current_setting('test.new_report')::jsonb,'{id}','"20000000-0000-4000-8000-000000000029"'),
+ '{payload,cardName}','"Kitchen plants"'))->>'status'='rejected','current revision cannot bypass a stale card name');
+select pg_temp.assert_true(public.hs_apply_operation(current_setting('test.new_report')::jsonb)->>'status'='accepted','new explicit report captures edited metadata');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_build_object('id','20000000-0000-4000-8000-000000000030','householdId',current_setting('test.labels_house'),
+ 'kind','correct','payload',jsonb_build_object('cardId','30000000-0000-4000-8000-000000000021','targetId',(select id from public.activities where operation_id='20000000-0000-4000-8000-000000000022'),
+ 'eventAt','2026-11-07T11:01:00Z','expectedRevision',null)))->>'status'='accepted','old report can be corrected after card edit');
+select pg_temp.assert_true((select card_name='Kitchen plants' and action_label='Watered' from public.activities where operation_id='20000000-0000-4000-8000-000000000030'),'correction snapshots target metadata, not current card');
+select pg_temp.assert_true((select bool_and(item ? 'cardName' and item ? 'actionLabel') from jsonb_array_elements(public.hs_export(current_setting('test.labels_house')::uuid)->'activities') item),'export includes immutable report metadata');
 rollback;
 select 'HouseSignal backend assertions passed' as result;

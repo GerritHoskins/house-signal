@@ -50,7 +50,9 @@ jobs:
       - name: Bootstrap disposable Auth schema and apply production migration
         run: |
           psql "$HOUSE_SIGNAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
-          psql "$HOUSE_SIGNAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611070001_house_signal.sql
+          for migration in supabase/migrations/*.sql; do
+            psql "$HOUSE_SIGNAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
       - name: Authorization and behavior assertions
         run: psql "$HOUSE_SIGNAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/backend.sql
       - name: Real concurrent transactions

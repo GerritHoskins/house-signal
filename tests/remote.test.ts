@@ -14,3 +14,9 @@ test('authenticated membership removal is distinguished from transient connectiv
   assert.equal(remoteError({ code: '42501', status: 403, message: 'membership ended' }).kind, 'revoked');
   assert.equal(remoteError({ status: 0, message: 'Failed to fetch' }).kind, 'network');
 });
+
+test('backend failures remain visible instead of claiming the phone is offline', () => {
+  assert.equal(remoteError({ code: 'PGRST202', status: 404, message: 'Missing RPC' }).kind, 'server');
+  assert.equal(remoteError({ status: 500, message: 'Service error' }).kind, 'server');
+  assert.equal(remoteError({ status: 429, message: 'Rate limited' }).kind, 'server');
+});

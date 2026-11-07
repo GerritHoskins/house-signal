@@ -40,8 +40,8 @@ export function HouseSignalView(props: HouseSignalViewProps) {
             <Text accessibilityRole="header" style={styles.title}>Your home, remembered.</Text>
             <Panel><Heading>This build is not connected yet</Heading><Body>Your household service must be configured before you can sign in or share reports.</Body><Caption>Ask the person setting up HouseSignal for the configured private installation. No activity has been recorded.</Caption></Panel>
             <Panel><Heading>Small reports. A clearer picture.</Heading><Body>Remember the last laundry cycle, when plants were watered, or whether recycling was taken out — with each person’s reports and corrections kept visible.</Body></Panel>
-          </> : !props.session ? <AuthScreen {...props} /> : !shared ? <>{props.sessionExpired ? <AuthScreen {...props} /> : null}<SetupScreen {...props} /></> : <>
-            {props.sessionExpired ? <AuthScreen {...props} /> : null}
+          </> : !props.session ? <AuthScreen {...props} /> : !shared ? <>{props.sessionExpired || props.credentialFailure ? <AuthScreen {...props} /> : null}<SetupScreen {...props} /></> : <>
+            {props.sessionExpired || props.credentialFailure ? <AuthScreen {...props} /> : null}
             {tabScreen ? <View style={styles.tabs} accessibilityRole="tablist">
               {([{ id: 'dashboard', label: 'Dashboard' }, { id: 'settings', label: 'Household' }] as const).map(tab => <Pressable key={tab.id}
                 accessibilityRole="tab" accessibilityState={{ selected: screen === tab.id }} onPress={() => setScreen(tab.id)} style={[styles.tab, screen === tab.id && styles.tabSelected]}>

@@ -7,7 +7,7 @@ export function AuthScreen(props: HouseSignalViewProps) {
   const [email, setEmail] = useState(props.session?.email ?? '');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
-  const recovering = !!props.sessionExpired && !!props.session;
+  const recovering = (!!props.sessionExpired || !!props.credentialFailure) && !!props.session;
   const send = async () => {
     try { await props.onSendCode(email.trim().toLowerCase()); setSent(true); } catch { /* controller displays error */ }
   };
@@ -32,6 +32,12 @@ export function AuthScreen(props: HouseSignalViewProps) {
       </> : <Button title={props.busy ? 'Sending code…' : 'Send sign-in code'} disabled={props.busy || !props.online || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())}
         onPress={() => { void send(); }} />}
       {!props.online ? <Caption>Connect to the internet to receive and verify a sign-in code.</Caption> : null}
+      {props.credentialFailure ? <>
+        <Body>Saved sign-in data could not be read. You can clear this phone’s local data and sign in again.</Body>
+        <Button title="Clear damaged sign-in data" tone="danger" disabled={props.busy} onPress={() => Alert.alert('Clear this phone’s sign-in data?', 'This erases saved sign-in credentials, the downloaded household copy, and all pending or rejected changes on this phone. Accepted shared household history stays unchanged. You will need to sign in again.', [
+          { text: 'Cancel', style: 'cancel' }, { text: 'Clear local data', style: 'destructive', onPress: () => { void props.onResetLocalSession().catch(() => undefined); } },
+        ])} />
+      </> : null}
     </Panel>
     {!recovering ? <Caption>Made for two adults in one household. Your reports are shared only with your household.</Caption> : null}
   </>;

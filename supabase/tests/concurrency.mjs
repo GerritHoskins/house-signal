@@ -55,9 +55,10 @@ try {
   const joinResults = await parallel([member, third].map(actor => query(`${asActor(actor)} select public.hs_accept_invite('${invitation.token}','Second adult');`)));
   assert.equal(joinResults.filter(result => result.split(/\r?\n/).includes(household)).length, 1, 'exactly one concurrent invitation redemption succeeds');
   const second = joinResults[0].split(/\r?\n/).includes(household) ? member : third;
-  await query(`${asActor(owner)} ${apply(operation(randomUUID(), 'card.upsert', { id: card, name: 'Activity', kind: 'event', preset: 'custom', actionLabel: 'Done', freshnessHours: null, expectedRevision: null }))}`);
+  const cardReceipt = jsonLines(await query(`${asActor(owner)} ${apply(operation(randomUUID(), 'card.upsert', { id: card, name: 'Activity', kind: 'event', preset: 'custom', actionLabel: 'Done', freshnessHours: null, expectedRevision: null }))}`))[0];
+  assert.equal(cardReceipt.status, 'accepted');
 
-  const report = () => operation(randomUUID(), 'report', { cardId: card, action: 'done', eventAt: new Date().toISOString(), cycleId: null, expectedRevision: null });
+  const report = () => operation(randomUUID(), 'report', { cardId: card, cardName: 'Activity', action: 'done', actionLabel: 'Done', eventAt: new Date().toISOString(), cycleId: null, expectedRevision: cardReceipt.revision });
   const firstReport = report(), secondReport = report();
   let signal;
   const ready = new Promise(resolve => { signal = resolve; });

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import type { Activity, Card } from '../domain/types';
 import { Body, Button, Caption, Heading, Panel, Tag, styles } from './components';
-import { actionText, cardEntries, dateTime, reportState } from './format';
+import { actionText, cardEntries, dateTime, originalCardName, reportedCardName, reportState } from './format';
 import { QueueEntry } from './Dashboard';
 import type { HouseSignalViewProps } from './types';
 
@@ -14,7 +14,7 @@ export function CardHistory(props: HouseSignalViewProps & { card: Card; onClose(
   const queued = cardEntries(props.local.outbox, card.id).filter(e => !knownOperations.has(e.operation.id));
   const lastReport = state.reports[0];
   const hasPending = queued.some(e => e.status === 'pending');
-  const confirmCorrection = (activity: Activity) => Alert.alert('Withdraw this report?', `${actionText(activity.action, card)} by ${activity.actorName}, ${dateTime(activity.eventAt)}.\n\nThe original stays in history, marked as withdrawn with your name. It will no longer count toward the card’s last report.`, [
+  const confirmCorrection = (activity: Activity) => Alert.alert('Withdraw this report?', `${originalCardName(activity)}: ${actionText(activity)} by ${activity.actorName}, ${dateTime(activity.eventAt)}.\n\nThe original stays in history, marked as withdrawn with your name. It will no longer count toward the card’s last report.`, [
     { text: 'Cancel', style: 'cancel' }, { text: 'Withdraw report', onPress: () => { void props.onCorrect(card, activity).catch(() => undefined); } },
   ]);
   const confirmResolve = (activity: Activity) => Alert.alert('Dismiss this conflicting attempt?', 'This attempted transition will stay visible as dismissed. It will not change the laundry cycle. If the activity happened, make a new report from the current card after syncing.', [
@@ -38,11 +38,12 @@ export function CardHistory(props: HouseSignalViewProps & { card: Card; onClose(
       const canResolve = activity.status === 'conflict' && !dismissed;
       return <Panel key={activity.id}>
         <Tag text={dismissed ? 'Conflict dismissed' : corrected ? 'Withdrawn by a correction' : activity.status === 'conflict' ? 'Conflict — not applied to the cycle' : correction ? 'Accepted correction' : 'Accepted report'} warning={activity.status === 'conflict' && !dismissed} />
-        <Heading>{actionText(activity.action, card)}</Heading>
+        <Heading>{actionText(activity)}</Heading>
+        {reportedCardName(activity, card) ? <Caption>{reportedCardName(activity, card)}</Caption> : null}
         <Body>By {activity.actorName} · Human report</Body>
         <Caption>Reported: {dateTime(activity.eventAt)}{ '\n' }Shared: {dateTime(activity.acceptedAt)}</Caption>
         {activity.cycleId ? <Caption>Laundry cycle: {activity.cycleId.slice(0, 8)}</Caption> : null}
-        {target ? <Body>{activity.action === 'corrected' ? 'Withdraws' : 'Dismisses'}: {actionText(target.action, card)} by {target.actorName}, {dateTime(target.eventAt)}.</Body> : null}
+        {target ? <Body>{activity.action === 'corrected' ? 'Withdraws' : 'Dismisses'}: {originalCardName(target)} — {actionText(target)} by {target.actorName}, {dateTime(target.eventAt)}.</Body> : null}
         {activity.reason ? <Caption>{activity.reason}</Caption> : null}
         {canCorrect ? <Button title="Withdraw mistaken report" tone="quiet" disabled={props.busy || hasPending} onPress={() => confirmCorrection(activity)} /> : null}
         {canResolve ? <Button title="Resolve: dismiss this attempt" tone="secondary" disabled={props.busy || hasPending} onPress={() => confirmResolve(activity)} /> : null}

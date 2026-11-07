@@ -41,8 +41,8 @@ export function card(overrides: Partial<Card> = {}): Card {
 }
 
 export function activity(overrides: Partial<Activity> = {}): Activity {
-  return { id: ids.record, operationId: ids.operation, householdId: ids.household, cardId: ids.card,
-    actorId: ids.user, actorName: 'Alex', action: 'done', source: 'human',
+  return { id: ids.record, operationId: ids.operation, householdId: ids.household, cardId: ids.card, cardName: 'Plants',
+    actorId: ids.user, actorName: 'Alex', action: 'done', actionLabel: 'Report watered', source: 'human',
     eventAt: '2026-11-07T08:00:00.000Z', acceptedAt: '2026-11-07T08:01:00.000Z', revision: 2,
     cycleId: null, targetId: null, status: 'accepted', reason: null, ...overrides };
 }
@@ -54,6 +54,6 @@ export function snapshot(revision = 1, activities: Activity[] = []): Snapshot {
 }
 
 export function operation(id = ids.operation): Extract<Operation, { kind: 'report' }> {
-  return { id, householdId: ids.household, kind: 'report', payload: { cardId: ids.card, action: 'done',
-    eventAt: '2026-11-07T08:00:00.000Z', cycleId: null, expectedRevision: null } };
+  return { id, householdId: ids.household, kind: 'report', payload: { cardId: ids.card, cardName: 'Plants', action: 'done', actionLabel: 'Report watered',
+    eventAt: '2026-11-07T08:00:00.000Z', cycleId: null, expectedRevision: 1 } };
 }

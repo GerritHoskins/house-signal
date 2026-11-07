@@ -22,6 +22,7 @@ export interface HouseSignalActions {
   onDeleteHousehold(): Promise<void>;
   onDeleteAccount(): Promise<void>;
   onSignOut(): Promise<void>;
+  onResetLocalSession(): Promise<void>;
   onClearMessage(): void;
 }
 
@@ -31,6 +32,7 @@ export interface HouseSignalViewProps extends HouseSignalActions {
   busy: boolean;
   session: UiSession | null;
   sessionExpired?: boolean;
+  credentialFailure?: boolean;
   local: LocalState;
   syncing: boolean;
   online: boolean;

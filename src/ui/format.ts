@@ -19,8 +19,23 @@ export function elapsed(value: string, now = Date.now()): string {
   return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 }
 
-export function actionText(action: Activity['action'], card: Card): string {
-  return ({ done: card.actionLabel, started: 'Laundry started', finished: 'Cycle finished', removed: 'Laundry removed', corrected: 'Report withdrawn', dismissed: 'Conflict dismissed' })[action];
+/** History uses the label captured with the report, never the editable card label. */
+export function actionText(activity: Pick<Activity, 'action' | 'actionLabel'>): string {
+  const originalLabel = typeof activity.actionLabel === 'string' && activity.actionLabel.trim()
+    ? activity.actionLabel : 'Original report label unavailable';
+  return ({ done: originalLabel, started: 'Laundry started', finished: 'Cycle finished', removed: 'Laundry removed', corrected: 'Report withdrawn', dismissed: 'Conflict dismissed' })[activity.action];
+}
+
+/** Cached JSON can predate immutable labels; never invent its subject from the current card. */
+export function originalCardName(activity: Pick<Activity, 'cardName'>): string {
+  return typeof activity.cardName === 'string' && activity.cardName.trim()
+    ? activity.cardName : 'Original card name unavailable';
+}
+
+export function reportedCardName(activity: Pick<Activity, 'cardName'>, card: Pick<Card, 'name'>): string | null {
+  if (typeof activity.cardName !== 'string' || !activity.cardName.trim()) return 'Original card name unavailable';
+  const originalName = originalCardName(activity);
+  return originalName !== card.name ? `Card name when reported: ${originalName}` : null;
 }
 
 export function nextReport(card: Card): { action: ReportAction; label: string } {

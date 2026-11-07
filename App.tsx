@@ -6,7 +6,8 @@ import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { configurationError, secureStorage, supabase } from './src/auth/client';
+import { authStorageKey, configurationError, secureStorage, supabase } from './src/auth/client';
+import { resetDamagedSession } from './src/auth/resetSession';
 import type { Invitation, LocalState, Operation } from './src/domain/types';
 import { validateCardConfig } from './src/domain/rules';
 import { createRemote } from './src/remote/supabaseRemote';
@@ -24,6 +25,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [cachedIdentity, setCachedIdentity] = useState<{ userId: string; email: string } | null>(null);
   const [reauthRequired, setReauthRequired] = useState(false);
+  const [credentialFailure, setCredentialFailure] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -94,12 +96,13 @@ export default function App() {
       }
       setSession(data.session);
       setAuthReady(true);
-    }).catch(failure => { if (alive) { setError(message(failure)); setAuthReady(true); } });
+    }).catch(failure => { if (alive) { setError(message(failure)); setCredentialFailure(true); setAuthReady(true); } });
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (!alive || event === 'INITIAL_SESSION') return;
       if (next) {
         explicitSignOut.current = false;
         setCachedIdentity({ userId: next.user.id, email: next.user.email ?? '' });
+        setCredentialFailure(false);
         setReauthRequired(false); setSession(next); setAuthReady(true);
       } else if (explicitSignOut.current) {
         setCachedIdentity(null); setSession(null); setAuthReady(true);
@@ -203,6 +206,39 @@ export default function App() {
     setLocal(emptyState()); setInvitation(null); setStatus('idle');
   };
   const actions: HouseSignalActions = {
+    onResetLocalSession: run(async () => {
+      if (!supabase || !authStorageKey) throw new Error('Sign-in is not configured.');
+      const client = supabase;
+      ++epoch.current;
+      coordinator.current?.stop(); coordinator.current = null;
+      supabase.auth.stopAutoRefresh();
+      const db = await getDatabase();
+      let knownUserId = userId ?? activeUser.current;
+      if (!knownUserId) {
+        // The scoped SQLite metadata is available even when credential chunks cannot be read.
+        const meta = await db.getFirst<{ scope: string }>('SELECT scope FROM hs_meta WHERE id=1').catch(() => null);
+        if (meta) {
+          try {
+            const storedScope: unknown = JSON.parse(meta.scope);
+            if (Array.isArray(storedScope) && typeof storedScope[0] === 'string') knownUserId = storedScope[0];
+          } catch { /* no usable persisted identity; the helper also checks active-person */ }
+        }
+      }
+      await resetDamagedSession({
+        storage: secureStorage, authKey: authStorageKey, knownUserId,
+        clearLocalData: async () => { await clearAllLocalData(db); store.current = null; setLocal(emptyState()); },
+        finishSupabaseSignOut: async () => {
+          explicitSignOut.current = true;
+          const result = await client.auth.signOut({ scope: 'local' });
+          if (result.error) throw new Error(result.error.message);
+        },
+      });
+      activeUser.current = null;
+      setCachedIdentity(null); setSession(null); setReauthRequired(false); setCredentialFailure(false);
+      setInvitation(null); setStatus('idle'); setLoading(false);
+      setNotice('Damaged sign-in data and phone-only reports were cleared. Sign in again to download shared history.');
+      supabase.auth.startAutoRefresh();
+    }),
     onSendCode: email => run(async () => {
       if (!supabase) throw new Error(configurationError!);
       const { error: failure } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
@@ -234,9 +270,9 @@ export default function App() {
     })(),
     onReport: (card, action) => run(async () => {
       await enqueue({ id: Crypto.randomUUID(), householdId: requireHousehold(), kind: 'report', payload: {
-        cardId: card.id, action, eventAt: new Date().toISOString(),
+        cardId: card.id, cardName: card.name, action, actionLabel: card.actionLabel, eventAt: new Date().toISOString(),
         cycleId: card.kind === 'laundry' ? (action === 'started' ? Crypto.randomUUID() : card.cycleId) : null,
-        expectedRevision: card.kind === 'laundry' ? card.revision : null,
+        expectedRevision: card.revision,
       } });
     })(),
     onCorrect: (card, activity) => run(async () => {
@@ -303,7 +339,7 @@ export default function App() {
     <StatusBar barStyle="dark-content" />
     <HouseSignalView {...actions} configured={!configurationError} loading={loading} busy={busy}
       session={userId ? { userId, email } : null}
-      local={local} sessionExpired={reauthRequired} syncing={status === 'syncing'} online={online && status !== 'offline'}
+      local={local} sessionExpired={reauthRequired} credentialFailure={credentialFailure} syncing={status === 'syncing'} online={online && status !== 'offline'}
       error={error} notice={notice} invitation={invitation} />
   </SafeAreaProvider>;
 }
