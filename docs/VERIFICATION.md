@@ -27,35 +27,45 @@ Verified on 2026-11-07 against the selected hosted HouseSignal project:
 
 Supabase flags Gmail as a personal-mail provider whose deliverability may vary. The observed inbox delivery proves this test path; delivery to a second household account and repeat sign-in remain part of the household exercise. CLI 3 currently accepts the local `auth.email.enable_signup` setting with a deprecation warning; migration to its replacement is not required for this deployment.
 
-## iPhone build preparation
+## Native iPhone build and launch
 
-Verified on 2026-11-07 using a fresh Mac checkout of pushed commit `6957e8a`:
+Verified on 2026-11-07 using a fresh Mac checkout of pushed commit `6957e8a`, then updated through `f2e995d`:
 
 - The transferred Git bundle's SHA-256 matched on both computers, and the Mac checkout matched the pushed commit. Only the public Supabase URL and publishable key were supplied to its ignored app environment.
 - macOS 27.2 / Xcode 27.2, Node 24.13.0 and CocoaPods 1.16.2 were available. Ruby 3.3.10 was selected per command without changing the Mac's global Ruby configuration. `npm ci`, iOS-only Expo prebuild and CocoaPods installation passed without changing the tracked dependency lockfile.
 - `npm run check` passed on the Mac: TypeScript and 63 tests, zero failures.
 - The connected iPhone 13 runs iOS 26.6.2, is paired over USB and has Developer Mode enabled. The owner selected their Personal Team for HouseSignal. The generated, ignored Xcode project uses that team with automatic signing.
 - A native Release build with `CODE_SIGNING_ALLOWED=NO` passed. The output contains the native executable and production Hermes bundle with the hosted project URL; its bundle identifier is `dev.housesignal.app`, version `0.1.0`, minimum iOS `16.4`. This proves compilation and bundling, not an installable signed build or native behavior.
-- The signed build stopped during provisioning with `User interaction is not allowed` and no matching development profile. The remote process runs in a background session. Interactive Xcode account/Keychain resolution remains necessary before retrying signing, installation and launch. No employer signing identity was selected and no private signing key was exported.
-- Build logs, result bundles and the unsigned app remain in the Mac checkout's ignored `.local` directory. Native sign-in, credential persistence and household flows remain unverified on iPhone.
+- Initial background builds stopped during provisioning (`User interaction is not allowed`) and then signing (`errSecInternalComponent`). Xcode created the Personal Team profile, and the owner approved the signing-key prompt during a build launched in the Mac's Terminal session. The signed Release build passed. No employer signing team was selected and no private signing key was exported.
+- `codesign --verify --deep --strict` passed. The app signature, application identifier and embedded profile all match the selected Personal Team. The device-specific profile expires on 2026-11-14 at 12:19:14 UTC.
+- `devicectl` installed the standalone app on iPhone 13. The first launch showed an Untrusted Developer prompt; after the owner trusted the developer on the iPhone, a real-device screenshot showed the configured Welcome home/email-code screen. This verifies native standalone presentation, not authenticated household use.
+- The selected-choice accessibility fix in `bb4fc2b` adds a visible Selected label and native selected state to household setup and card choices. TypeScript and all 63 tests passed. Fresh Android and signed iOS Release builds passed. The iPhone update installed and launched successfully, with a running app process confirmed; the updated Android APK has not yet been installed because another task is using that device.
+- A sign-in request from the existing Android native app delivered a fresh code to the designated inbox. Code entry was deferred when another task took control of Android. Neither native sign-in nor credential restoration is claimed from email arrival alone.
+- A separate XCTest UI runner compiled and signed with the same Personal Team. It targets the installed Release app and has no app-build dependency. The initial attempt timed out before executing test methods while UI Automation was disabled; after the owner enabled that separate setting, the native inspection test passed.
+- Native full-address typing exposed reordered characters in the controlled email input. Disabling correction/spell-check alone did not fix it. Authentication fields now keep a stable native initial value while `onChangeText` updates submitted form state; distinct email/code keys reset each field on mode changes. On `f2e995d`, the unchanged full-string typing assertion passed before the email request. Both native Release builds and all 63 tests passed with this change.
+- The iPhone requested a new code for the exact designated test address, and that email arrived. With the owner's approval for temporary clipboard replacement, a native Paste action and Sign in reached authenticated setup. The temporary clipboard was cleared. This is a real native UI sign-in, separate from the earlier hosted SDK test.
+- The portable runner in `tests/ios` passed three tests on the installed Release: screen inspection, native selected states and matching forms for Create/Join, and credential restoration after terminate/relaunch. The restoration check then tapped Reconnect and received the authenticated RPC success notice that no current household membership exists. This proves restored credentials can authorize a live request; it is not based only on cached UI. No household was created by these checks.
+- A fourth portable native test passed against `f2e995d`: a single full-string entry in the setup name field remained exactly `HouseSignal Acceptance Tester`. The test discarded its temporary local draft by restarting the app and never submitted the household form. This checks that field on this device; it does not establish all card-editor input paths.
+- The earlier local runner also passed the exact-email request and native-Paste sign-in stages. The tracked versions of those two stages compile but have not been rerun from a fresh unauthenticated state. The runner's Ruby generator passed syntax validation on the Mac; generated projects, logs, results and screenshots stay ignored.
+- Build logs, result bundles, screenshots and the signed app remain in the Mac checkout's ignored `.local` directory. Shared household flows, native failure recovery and full accessibility acceptance remain unverified.
 
 ## Coverage and remaining acceptance
 
 | Selected items | Source evidence | Remaining gate |
 | --- | --- | --- |
-| mobile-base, platforms, delivery | App, native packages/config, EAS profiles, Android development and standalone launches/install-update; native unsigned iPhone Release build | iPhone signing/install/launch; final household signing/distribution and updates with queued data |
+| mobile-base, platforms, delivery | App, native packages/config, EAS profiles, Android development and standalone launches/install-update; Personal Team signed iPhone Release build/install/launch/update | Final household signing/distribution and updates with queued data |
 | storage, household, isolation, invites | SQL/RLS/RPCs, membership limits, hashed expiring codes, throttling; passing PostgreSQL tests; deployed schema/grants and authenticated RPC verified | Hosted two-account isolation/invites and Realtime delivery |
-| identity | Email OTP, SecureStore, expiry/recovery/cleanup; real email arrival and code verification via hosted SDK | Native sign-in/credential persistence/failures; second-account delivery and recovery |
+| identity | Email OTP, SecureStore, expiry/recovery/cleanup; hosted SDK sign-in; real iPhone UI sign-in and credential restoration with an authenticated request | Android native sign-in; native failures/recovery; second-account delivery |
 | reports, metadata, custom-cards, history | UI, bounded configs, server actor, separate times, stable immutable history labels | Shared two-phone exercise |
 | corrections, replay, conflicts | Corrective records, receipts, lifecycle revisions, conflict history; passing database/concurrency tests | Device races and live convergence |
 | sync-status, live-sync, offline | SQLite transactions, queue, foreground/network/Realtime/periodic pulls | Native process-kill/reconnect and live Realtime |
 | freshness, dashboard | Explicit unknown/outdated labels and attribution | Device presentation and enlarged text |
 | laundry, plants, trash, ai-templates | Lifecycle, presets, local proposals with confirmation | Device flow exercise |
 | revoke, export, deletion | Membership recheck, cache cleanup/rejection, JSON export, deletion function | Native sharing, hosted admin deletion/reconnect |
-| accessibility, device-tests | Labels, wrapping, announcements, regression suite, release checklist | VoiceOver/TalkBack and full iPhone/Android standalone gate |
+| accessibility, device-tests | Labels, wrapping, announcements, noncolor choice labels; native Create/Join selected-state checks; regression suite and release checklist | VoiceOver/TalkBack, remaining card-choice presentation and full iPhone/Android standalone gate |
 
 ## Environment limits
 
-A Fairphone 5 running Android 15 has the standalone build configured for the hosted backend. The connected Mac and iPhone now provide native build/device access; Personal Team provisioning is awaiting interactive Xcode resolution. The selected Supabase project is deployed and live email sign-in passed through the SDK. Native sign-in, two-phone flows and actual Realtime delivery remain unverified; [delivery](DELIVERY.md) lists the remaining exercise.
+A Fairphone 5 running Android 15 and an iPhone 13 running iOS 26.6.2 have standalone builds configured for the hosted backend. Personal Team signing, trust, standalone iPhone launch, native sign-in and credential restoration are verified. Android is temporarily in use by another task, so device input and the latest APK update are deferred until it is released. The selected Supabase project is deployed. Shared two-phone flows, actual Realtime delivery and the remaining native failure/recovery gates are unverified; [delivery](DELIVERY.md) lists the exercise.
 
 One laundry transition per card may be pending; independent event reports remain queueable. Snapshots fetch all history before local pagination. OS sandbox/device encryption protects local records; additional database encryption is not implemented. Offline copies/exports cannot be remotely recalled.
