@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthScreen, SetupScreen } from './AccessScreens';
@@ -8,6 +8,37 @@ import { Dashboard } from './Dashboard';
 import { HouseholdSettings } from './HouseholdSettings';
 import { Body, Button, Caption, Heading, Panel, colors, styles } from './components';
 import type { HouseSignalViewProps } from './types';
+
+function HouseholdScrollView({ onRefresh, refreshEnabled, ...scrollProps }: Omit<React.ComponentProps<typeof ScrollView>, 'refreshControl'> & {
+  onRefresh?: () => Promise<void>; refreshEnabled: boolean;
+}) {
+  const [refreshing, setRefreshing] = useState(false);
+  const lifecycle = useRef<{ mounted: boolean; request: object | null }>({ mounted: true, request: null });
+  useEffect(() => {
+    lifecycle.current.mounted = true;
+    return () => { lifecycle.current.mounted = false; lifecycle.current.request = null; };
+  }, []);
+  const refresh = () => {
+    // iOS ignores RefreshControl.enabled. Also reject a second gesture before
+    // React has rendered the controller's busy state.
+    if (!lifecycle.current.mounted || !refreshEnabled || !onRefresh || lifecycle.current.request) return;
+    const request = {};
+    lifecycle.current.request = request;
+    setRefreshing(true);
+    void (async () => {
+      try { await onRefresh(); }
+      catch { /* The controller already exposes the failure to the user. */ }
+      finally {
+        if (lifecycle.current.request === request) {
+          lifecycle.current.request = null;
+          setRefreshing(false);
+        }
+      }
+    })();
+  };
+  return <ScrollView {...scrollProps} refreshControl={onRefresh ?
+    <RefreshControl refreshing={refreshing} tintColor={colors.primary} enabled={refreshEnabled} onRefresh={refresh} /> : undefined} />;
+}
 
 export function HouseSignalView(props: HouseSignalViewProps) {
   const [screen, setScreen] = useState<'dashboard' | 'settings' | 'history' | 'editor'>('dashboard');
@@ -35,9 +66,10 @@ export function HouseSignalView(props: HouseSignalViewProps) {
   }, [statusMessage, statusIsError]);
   return <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView key={`${screen}-${selectedCardId ?? 'home'}`} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
-        refreshControl={shared && tabScreen ? <RefreshControl refreshing={props.syncing} tintColor={colors.primary}
-          enabled={!props.busy && props.online && !props.sessionExpired} onRefresh={() => { void props.onSync().catch(() => undefined); }} /> : undefined}>
+      <HouseholdScrollView key={JSON.stringify([screen, selectedCardId, props.session?.userId ?? null, householdId ?? null])}
+        contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+        refreshEnabled={!props.busy && props.online && !props.sessionExpired && !props.credentialFailure}
+        onRefresh={shared && tabScreen ? props.onSync : undefined}>
         <View style={styles.header}><Text style={styles.brand}>HOUSE SIGNAL</Text><Caption>A shared memory for home</Caption></View>
         {props.error ? <View style={[styles.panel, styles.error]} accessibilityLiveRegion="assertive">
           <Text accessibilityRole="alert" style={styles.errorText}>{props.error}</Text>
@@ -62,7 +94,7 @@ export function HouseSignalView(props: HouseSignalViewProps) {
                 : screen === 'settings' ? <HouseholdSettings {...props} />
                   : <Dashboard {...props} now={now} onCreateCard={() => { setSelectedCardId(null); setScreen('editor'); }} onOpenCard={card => { setSelectedCardId(card.id); setScreen('history'); }} />}
           </>}
-      </ScrollView>
+      </HouseholdScrollView>
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
