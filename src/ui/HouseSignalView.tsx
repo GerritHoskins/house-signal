@@ -44,6 +44,29 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
   const exploreStep = nav.create?.step ?? 'explore';
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []);
   useEffect(() => { if (!recovering) setRecoveryOpen(false); }, [recovering]);
+  // The pull spinner tracks only this gesture, so background sync never drives the
+  // scroll view's refresh state. iOS ignores RefreshControl.enabled, and a second
+  // gesture can arrive before React renders the busy state, so both are guarded here.
+  const refreshEnabled = !props.busy && props.online && !recovering;
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const pullRequest = useRef<{ mounted: boolean; request: object | null }>({ mounted: true, request: null });
+  useEffect(() => {
+    pullRequest.current.mounted = true;
+    return () => { pullRequest.current.mounted = false; pullRequest.current.request = null; };
+  }, []);
+  const pullToRefresh = () => {
+    if (!pullRequest.current.mounted || !refreshEnabled || pullRequest.current.request) return;
+    const request = {};
+    pullRequest.current.request = request;
+    setPullRefreshing(true);
+    void (async () => {
+      try { await props.onSync(); }
+      catch { /* The controller already exposes the failure to the user. */ }
+      finally {
+        if (pullRequest.current.request === request) { pullRequest.current.request = null; setPullRefreshing(false); }
+      }
+    })();
+  };
   useEffect(() => { homeScroll.current?.scrollTo({ y: 0, animated: false }); }, [homeStep, nav.selectedCardId]);
   useEffect(() => { exploreScroll.current?.scrollTo({ y: 0, animated: false }); }, [exploreStep]);
   const statusMessage = props.error || props.notice;
@@ -102,8 +125,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
     onSaved: () => dispatch({ type: kind === 'create' ? 'saved-create' : 'saved-edit', cardId: draft.id! }),
     onBack: () => backEditor(kind), onCancel: () => cancelEditor(kind),
   });
-  const refresh = <RefreshControl refreshing={props.syncing} tintColor={colors.primary} enabled={!props.busy && props.online && !recovering}
-    onRefresh={() => { void props.onSync().catch(() => undefined); }} />;
+  const refresh = <RefreshControl refreshing={pullRefreshing} tintColor={colors.primary} enabled={refreshEnabled} onRefresh={pullToRefresh} />;
 
   return <SafeAreaView style={styles.page} edges={['top', 'bottom', 'left', 'right']}>
     <View ref={keyboardContainer} style={shell.fill} onLayout={() => {

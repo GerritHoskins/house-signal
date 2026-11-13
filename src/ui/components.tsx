@@ -38,10 +38,15 @@ export function Button({ title, onPress, disabled = false, selected, tone = 'pri
     <Text style={[styles.buttonText, tone === 'primary' && styles.primaryText, tone === 'danger' && styles.dangerText, disabled && styles.disabledText]}>{title}{selected ? ' · Selected' : ''}</Text>
   </Pressable>;
 }
-export function Field({ label, hint, error, inputRef, ...props }: TextInputProps & { label: string; hint?: string; error?: string | null; inputRef?: React.Ref<React.ComponentRef<typeof TextInput>> }) {
+export function Field({ label, hint, error, inputRef, initialValue, ...props }: Omit<TextInputProps, 'value' | 'defaultValue'> & {
+  label: string; initialValue: string; hint?: string; error?: string | null; inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
+}) {
+  // Native owns live edits (controlled inputs reorder fast native typing);
+  // onChangeText tracks form state. Change the field's key to replace its text.
+  const [defaultValue] = useState(initialValue);
   return <View style={styles.field}><Text style={styles.label}>{label}</Text>
     <TextInput ref={inputRef} accessibilityLabel={label} accessibilityHint={[hint, error].filter(Boolean).join(' ')} placeholderTextColor={colors.muted} selectionColor={colors.primary}
-      {...props} style={[styles.input, props.multiline && styles.multiline, error ? styles.invalidInput : null, props.style]} />
+      {...props} defaultValue={defaultValue} style={[styles.input, props.multiline && styles.multiline, error ? styles.invalidInput : null, props.style]} />
     {hint ? <Text style={styles.caption}>{hint}</Text> : null}
     {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.errorText}>{error}</Text> : null}
   </View>;

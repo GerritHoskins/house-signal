@@ -27,6 +27,8 @@ export function CardEditor({ card, draft, busy, onChange, onSave, onSaved, onBac
   const blocked = busy || saving;
   const template = templateForDraft(draft);
   const editing = draft.mode === 'edit';
+  // Remount fields when a different draft replaces this one (native owns live text).
+  const draftKey = `${draft.mode}-${draft.id ?? ''}-${draft.preset}-${draft.kind}`;
   const typeLabel = draft.kind === 'laundry' ? 'Laundry cycle reports' : draft.kind === 'last_done' ? 'Last-done report' : 'Event reports';
   const setField = (field: EditorField, value: string) => {
     onChange({ ...draft, [field]: value });
@@ -106,14 +108,14 @@ export function CardEditor({ card, draft, busy, onChange, onSave, onSaved, onBac
   return <>
     <Button title={editing ? 'Back to card history' : 'Back to preview'} tone="quiet" disabled={blocked} onPress={onBack} />
     <Text accessibilityRole="header" style={styles.title}>{editing ? 'Edit card details' : 'Set up your card'}</Text>
-    <Field label="Card name" value={draft.name} onChangeText={value => setField('name', value)} inputRef={nameRef}
+    <Field key={`name-${draftKey}`} label="Card name" initialValue={draft.name} onChangeText={value => setField('name', value)} inputRef={nameRef}
       maxLength={80} editable={!blocked} placeholder="For example, Balcony plants" hint="Up to 80 characters."
       error={validation?.field === 'name' ? validation.message : undefined} />
-    {draft.kind !== 'laundry' ? <Field label="Report button label" value={draft.actionLabel}
+    {draft.kind !== 'laundry' ? <Field key={`action-${draftKey}`} label="Report button label" initialValue={draft.actionLabel}
       onChangeText={value => setField('actionLabel', value)} inputRef={actionRef} maxLength={40} editable={!blocked}
       hint="What a deliberate tap will record. Up to 40 characters."
       error={validation?.field === 'actionLabel' ? validation.message : undefined} /> : null}
-    <Field label="Older report interval · optional" value={draft.hours} onChangeText={value => setField('hours', value)} inputRef={hoursRef}
+    <Field key={`hours-${draftKey}`} label="Older report interval · optional" initialValue={draft.hours} onChangeText={value => setField('hours', value)} inputRef={hoursRef}
       keyboardType="number-pad" maxLength={4} editable={!blocked} placeholder="Leave blank, or enter hours"
       hint="Blank, or 1–8,760 whole hours. Adds context to older reports; it does not create reminders."
       error={validation?.field === 'hours' ? validation.message : undefined} />

@@ -7,12 +7,6 @@ import type { HouseSignalViewProps } from './types';
 
 interface Confirmation { title: string; message: string; confirmLabel: string; action(): Promise<void>; danger?: boolean }
 
-function AuthField({ initialValue, ...props }: Omit<React.ComponentProps<typeof Field>, 'value' | 'defaultValue'> & { initialValue: string }) {
-  // Preserve native full-string typing and native OTP edits across React renders.
-  const [defaultValue] = useState(initialValue);
-  return <Field {...props} defaultValue={defaultValue} />;
-}
-
 export function AuthScreen(props: HouseSignalViewProps) {
   const [email, setEmail] = useState(props.session?.email ?? '');
   const [code, setCode] = useState('');
@@ -60,12 +54,12 @@ export function AuthScreen(props: HouseSignalViewProps) {
     </View>}
     <View style={styles.stack}>
       {sent ? <><Heading>Check your email</Heading><Body>Enter the sign-in code sent to {email.trim()}.</Body></> : null}
-      {!sent ? <AuthField key="email" label="Your email" initialValue={email} onChangeText={value => { setEmail(value); setFieldError(null); }} inputRef={emailRef}
+      {!sent ? <Field key="email" label="Your email" initialValue={email} onChangeText={value => { setEmail(value); setFieldError(null); }} inputRef={emailRef}
         error={fieldError?.field === 'email' ? fieldError.message : undefined}
         autoCapitalize="none" autoCorrect={false} spellCheck={false} smartInsertDelete={false}
         autoComplete="email" keyboardType="email-address" textContentType="emailAddress" editable={!props.busy && !recovering}
         placeholder="you@example.com" hint="We use a one-time code. No password to remember." onSubmitEditing={() => { void send(); }} returnKeyType="send" />
-        : <AuthField key="code" label="Sign-in code" initialValue={code} onChangeText={value => { setCode(value); setFieldError(null); }} inputRef={codeRef}
+        : <Field key="code" label="Sign-in code" initialValue={code} onChangeText={value => { setCode(value); setFieldError(null); }} inputRef={codeRef}
           error={fieldError?.field === 'code' ? fieldError.message : undefined}
           autoCapitalize="none" autoCorrect={false} spellCheck={false} smartInsertDelete={false}
           keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={8}
@@ -173,11 +167,11 @@ export function SetupScreen(props: HouseSignalViewProps) {
         <View style={accessStyles.choice}><Button title="Create household" tone={mode === 'create' ? 'secondary' : 'quiet'} selected={mode === 'create'} disabled={props.busy} onPress={() => { setMode('create'); setValidation(null); }} /></View>
         <View style={accessStyles.choice}><Button title="Join household" tone={mode === 'join' ? 'secondary' : 'quiet'} selected={mode === 'join'} disabled={props.busy} onPress={() => { setMode('join'); setValidation(null); }} /></View>
       </View>
-      <Field label="Your name in reports" value={name} onChangeText={value => { setName(value); setValidation(null); }} inputRef={nameRef}
+      <Field key="name" label="Your name in reports" initialValue={name} onChangeText={value => { setName(value); setValidation(null); }} inputRef={nameRef}
         error={validation?.field === 'name' ? validation.message : undefined} maxLength={60} autoComplete="given-name" editable={!props.busy} hint="The name shown with your reports." />
-      {mode === 'create' ? <Field label="Household name" value={householdName} onChangeText={value => { setHouseholdName(value); setValidation(null); }} inputRef={householdRef}
+      {mode === 'create' ? <Field key="household" label="Household name" initialValue={householdName} onChangeText={value => { setHouseholdName(value); setValidation(null); }} inputRef={householdRef}
         error={validation?.field === 'householdName' ? validation.message : undefined} maxLength={80} editable={!props.busy} hint="Up to 80 characters." />
-        : <Field label="Invitation code" value={token} onChangeText={value => { setToken(value); setValidation(null); }} inputRef={tokenRef}
+        : <Field key="invitation" label="Invitation code" initialValue={token} onChangeText={value => { setToken(value); setValidation(null); }} inputRef={tokenRef}
           error={validation?.field === 'token' ? validation.message : undefined} autoCapitalize="none" autoCorrect={false} editable={!props.busy}
           placeholder="Paste the code you received" hint="Single use, valid for 24 hours. A household has room for two adults." />}
       <Button title={props.busy ? 'Connecting…' : mode === 'create' ? 'Create our household' : 'Accept invitation'} disabled={props.busy || !!remoteReason} onPress={submit} />

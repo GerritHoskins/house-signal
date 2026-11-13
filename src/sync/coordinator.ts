@@ -15,6 +15,8 @@ export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'session-expired' | 'r
 export interface SyncCallbacks {
   onChange?: () => void | Promise<void>;
   onStatus?: (status: SyncStatus, message?: string) => void;
+  /** Synchronous owner-generation fence for status recovery when storage cannot be read. */
+  isCurrent?: () => boolean;
 }
 
 /** Realtime is only a signal. Every run starts with an authorized durable snapshot. */
@@ -37,7 +39,11 @@ export class SyncCoordinator {
     do {
       this.requestedAgain = false;
       const token = this.store.captureToken();
-      const active = async () => !this.stopped && await this.store.isCurrent(token);
+      const active = async () => {
+        if (this.stopped) return false;
+        const current = await this.store.isCurrent(token);
+        return !this.stopped && current;
+      };
       try {
         if (!await active()) return;
         this.callbacks.onStatus?.('syncing');
@@ -62,17 +68,25 @@ export class SyncCoordinator {
         }
         this.callbacks.onStatus?.('idle');
       } catch (error) {
-        if (!await active()) return;
-        const message = error instanceof Error ? error.message : 'Synchronization failed.';
-        if (error instanceof SyncError && error.kind === 'revoked') {
-          await this.store.markRevoked(message, token, () => !this.stopped);
-          if (this.stopped) return;
-          this.callbacks.onStatus?.('revoked', message);
-          await this.callbacks.onChange?.();
-          return;
+        try {
+          if (!await active()) return;
+          const message = error instanceof Error ? error.message : 'Synchronization failed.';
+          if (error instanceof SyncError && error.kind === 'revoked') {
+            await this.store.markRevoked(message, token, () => !this.stopped);
+            if (this.stopped) return;
+            this.callbacks.onStatus?.('revoked', message);
+            await this.callbacks.onChange?.();
+            return;
+          }
+          this.callbacks.onStatus?.(error instanceof SyncError ?
+            (error.kind === 'unauthorized' ? 'session-expired' : error.kind === 'network' ? 'offline' : 'error') : 'error', message);
+        } catch {
+          // A failed token read cannot prove persisted scope. Only the owning
+          // app generation may report this error; never mutate unknown storage.
+          if (!this.stopped && this.callbacks.isCurrent?.() === true) {
+            this.callbacks.onStatus?.('error', 'Saved data could not be accessed. Synchronization stopped. Try syncing again.');
+          }
         }
-        this.callbacks.onStatus?.(error instanceof SyncError ?
-          (error.kind === 'unauthorized' ? 'session-expired' : error.kind === 'network' ? 'offline' : 'error') : 'error', message);
         // Keep the same operations, including ones accepted before a lost response.
         return;
       }

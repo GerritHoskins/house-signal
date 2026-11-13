@@ -8,6 +8,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { authStorageKey, configurationError, secureStorage, supabase } from './src/auth/client';
 import { resetDamagedSession } from './src/auth/resetSession';
+import { signOutLocally } from './src/auth/signOut';
 import type { Invitation, LocalState, Operation } from './src/domain/types';
 import { validateCardConfig } from './src/domain/rules';
 import { createRemote } from './src/remote/supabaseRemote';
@@ -20,6 +21,7 @@ import type { HouseSignalActions } from './src/ui/types';
 const emptyState = (): LocalState => ({ snapshot: null, outbox: [], lastSyncedAt: null, accessRevoked: false });
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 const householdKey = (userId: string) => `household.${userId}`;
+const pendingNotice = 'Saved on this phone. Sharing is pending until the server accepts it.';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -61,10 +63,18 @@ export default function App() {
     if (generation !== epoch.current) return;
     const refresh = async () => {
       const next = await nextStore.read();
-      if (generation === epoch.current) setLocal(next);
+      if (generation === epoch.current) {
+        setLocal(next);
+        if (!next.outbox.some(entry => entry.status === 'pending')) {
+          // Accepted history or a visible rejection now describes the outcome.
+          // Do not leave the earlier local-save notice claiming sharing is pending.
+          setNotice(current => current === pendingNotice ? null : current);
+        }
+      }
     };
     await refresh();
     coordinator.current = new SyncCoordinator(nextStore, createRemote(supabase), {
+      isCurrent: () => generation === epoch.current && store.current === nextStore,
       onChange: refresh,
       onStatus: (next, detail) => {
         if (generation !== epoch.current) return;
@@ -194,7 +204,7 @@ export default function App() {
     if (!current) throw new Error('Your household is not ready.');
     await current.enqueue(operation);
     setLocal(await current.read());
-    setNotice('Saved on this phone. Sharing is pending until the server accepts it.');
+    setNotice(pendingNotice);
     void coordinator.current?.sync();
   };
   const forgetHousehold = async () => {
@@ -324,13 +334,16 @@ export default function App() {
       setCachedIdentity(null); setSession(null); setReauthRequired(false); setNotice('Your account was deleted. Shared reports retain anonymized attribution.');
     }),
     onSignOut: run(async () => {
+      if (!supabase) throw new Error('Sign-in is not configured.');
       coordinator.current?.stop();
       await forgetHousehold();
       explicitSignOut.current = true;
       await secureStorage.removeItem('active-person');
-      const result = await supabase?.auth.signOut({ scope: 'local' });
-      if (result?.error) throw new Error(result.error.message);
-      setCachedIdentity(null); setSession(null); setReauthRequired(false); setNotice('Signed out. Cached records and pending reports were erased from this phone.');
+      const result = await signOutLocally(supabase.auth);
+      setCachedIdentity(null); setSession(null); setReauthRequired(false);
+      setNotice(result.serverSignOutUnconfirmed
+        ? 'Signed out on this phone. Cached records and pending reports were erased. Server sign-out could not be confirmed.'
+        : 'Signed out. Cached records and pending reports were erased from this phone.');
     }),
     onClearMessage: () => { setError(null); setNotice(null); },
   };

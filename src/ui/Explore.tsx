@@ -35,7 +35,7 @@ export function Explore({ busy, onChoose }: { busy: boolean; onChoose(template: 
     <Caption>Just looking? Nothing is added until you review and confirm your card.</Caption>
     <Disclosure title="Not sure where it fits?">
       <Body>A description can suggest a local template. No AI or network is used.</Body>
-      <Field label="What would you like to record?" value={description} onChangeText={setDescription} maxLength={160}
+      <Field label="What would you like to record?" initialValue={description} onChangeText={setDescription} maxLength={160}
         editable={!busy} placeholder="For example, watering the balcony plants" />
       <Button title="Find a template" tone="secondary" disabled={busy || !description.trim()} onPress={suggest} />
       {suggestions?.length === 0 ? <Body>No supported template fits. You can choose a custom event or last-done card above.</Body> : null}

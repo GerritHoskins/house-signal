@@ -44,7 +44,7 @@ Excluded features in [the plan](IMPLEMENTATION_PLAN.md) remain excluded, includi
 
 ## Builds and structure
 
-`eas.json` defines development, standalone internal preview, and production profiles. See [delivery](docs/DELIVERY.md) for Android APK/iOS registered-device distribution and signing prerequisites. Profiles are configuration, not evidence of installed releases. No EAS project, paid cloud build, store upload, or hosted deployment was created.
+The selected local route uses standalone Android APKs and the owner's Mac/Xcode Personal Team for iPhone. See [delivery](docs/DELIVERY.md) for repeatable build/install scripts, signing checks, and profile renewal. The Android private-key transition remains a separate approval because the existing acceptance app uses Expo's public debug key. `eas.json` retains optional cloud-build profiles; no EAS project, paid cloud build or store upload was created. Actual native and hosted results are recorded in [verification](docs/VERIFICATION.md).
 
 | Path | Responsibility |
 | --- | --- |
