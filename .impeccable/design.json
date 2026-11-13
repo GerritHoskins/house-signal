@@ -1,0 +1,433 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-07T14:55:23.547555Z",
+  "title": "Design System: HouseSignal",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Warm cream",
+        "tonalRamp": [
+          "oklch(0.150 0.0057 84.59)",
+          "oklch(0.260 0.0120 84.59)",
+          "oklch(0.380 0.0172 84.59)",
+          "oklch(0.500 0.0172 84.59)",
+          "oklch(0.620 0.0172 84.59)",
+          "oklch(0.740 0.0172 84.59)",
+          "oklch(0.860 0.0120 84.59)",
+          "oklch(0.950 0.0043 84.59)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Light paper",
+        "tonalRamp": [
+          "oklch(0.150 0.0034 81.80)",
+          "oklch(0.260 0.0071 81.80)",
+          "oklch(0.380 0.0102 81.80)",
+          "oklch(0.500 0.0102 81.80)",
+          "oklch(0.620 0.0102 81.80)",
+          "oklch(0.740 0.0102 81.80)",
+          "oklch(0.860 0.0071 81.80)",
+          "oklch(0.950 0.0025 81.80)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Green-black ink",
+        "tonalRamp": [
+          "oklch(0.150 0.0073 160.99)",
+          "oklch(0.260 0.0154 160.99)",
+          "oklch(0.380 0.0220 160.99)",
+          "oklch(0.500 0.0220 160.99)",
+          "oklch(0.620 0.0220 160.99)",
+          "oklch(0.740 0.0220 160.99)",
+          "oklch(0.860 0.0154 160.99)",
+          "oklch(0.950 0.0055 160.99)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted olive",
+        "tonalRamp": [
+          "oklch(0.150 0.0098 132.42)",
+          "oklch(0.260 0.0206 132.42)",
+          "oklch(0.380 0.0294 132.42)",
+          "oklch(0.500 0.0294 132.42)",
+          "oklch(0.620 0.0294 132.42)",
+          "oklch(0.740 0.0294 132.42)",
+          "oklch(0.860 0.0206 132.42)",
+          "oklch(0.950 0.0074 132.42)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Forest green",
+        "tonalRamp": [
+          "oklch(0.150 0.0208 160.93)",
+          "oklch(0.260 0.0437 160.93)",
+          "oklch(0.380 0.0624 160.93)",
+          "oklch(0.500 0.0624 160.93)",
+          "oklch(0.620 0.0624 160.93)",
+          "oklch(0.740 0.0624 160.93)",
+          "oklch(0.860 0.0437 160.93)",
+          "oklch(0.950 0.0156 160.93)"
+        ]
+      },
+      "primary-pressed": {
+        "role": "primary",
+        "displayName": "Deep forest",
+        "tonalRamp": [
+          "oklch(0.150 0.0170 161.04)",
+          "oklch(0.260 0.0357 161.04)",
+          "oklch(0.380 0.0510 161.04)",
+          "oklch(0.500 0.0510 161.04)",
+          "oklch(0.620 0.0510 161.04)",
+          "oklch(0.740 0.0510 161.04)",
+          "oklch(0.860 0.0357 161.04)",
+          "oklch(0.950 0.0127 161.04)"
+        ]
+      },
+      "primary-soft": {
+        "role": "primary",
+        "displayName": "Soft sage",
+        "tonalRamp": [
+          "oklch(0.150 0.0093 124.78)",
+          "oklch(0.260 0.0196 124.78)",
+          "oklch(0.380 0.0279 124.78)",
+          "oklch(0.500 0.0279 124.78)",
+          "oklch(0.620 0.0279 124.78)",
+          "oklch(0.740 0.0279 124.78)",
+          "oklch(0.860 0.0196 124.78)",
+          "oklch(0.950 0.0070 124.78)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Warm separator",
+        "tonalRamp": [
+          "oklch(0.150 0.0093 83.53)",
+          "oklch(0.260 0.0194 83.53)",
+          "oklch(0.380 0.0278 83.53)",
+          "oklch(0.500 0.0278 83.53)",
+          "oklch(0.620 0.0278 83.53)",
+          "oklch(0.740 0.0278 83.53)",
+          "oklch(0.860 0.0194 83.53)",
+          "oklch(0.950 0.0069 83.53)"
+        ]
+      },
+      "outline": {
+        "role": "neutral",
+        "displayName": "Interactive outline",
+        "tonalRamp": [
+          "oklch(0.150 0.0095 84.57)",
+          "oklch(0.260 0.0199 84.57)",
+          "oklch(0.380 0.0284 84.57)",
+          "oklch(0.500 0.0284 84.57)",
+          "oklch(0.620 0.0284 84.57)",
+          "oklch(0.740 0.0284 84.57)",
+          "oklch(0.860 0.0199 84.57)",
+          "oklch(0.950 0.0071 84.57)"
+        ]
+      },
+      "sunk": {
+        "role": "neutral",
+        "displayName": "Disabled surface",
+        "tonalRamp": [
+          "oklch(0.150 0.0071 85.95)",
+          "oklch(0.260 0.0150 85.95)",
+          "oklch(0.380 0.0214 85.95)",
+          "oklch(0.500 0.0214 85.95)",
+          "oklch(0.620 0.0214 85.95)",
+          "oklch(0.740 0.0214 85.95)",
+          "oklch(0.860 0.0150 85.95)",
+          "oklch(0.950 0.0054 85.95)"
+        ]
+      },
+      "local": {
+        "role": "secondary",
+        "displayName": "Local terracotta",
+        "tonalRamp": [
+          "oklch(0.150 0.0428 39.32)",
+          "oklch(0.260 0.0899 39.32)",
+          "oklch(0.380 0.1284 39.32)",
+          "oklch(0.500 0.1284 39.32)",
+          "oklch(0.620 0.1284 39.32)",
+          "oklch(0.740 0.1284 39.32)",
+          "oklch(0.860 0.0899 39.32)",
+          "oklch(0.950 0.0321 39.32)"
+        ]
+      },
+      "local-soft": {
+        "role": "secondary",
+        "displayName": "Soft terracotta",
+        "tonalRamp": [
+          "oklch(0.150 0.0091 53.15)",
+          "oklch(0.260 0.0191 53.15)",
+          "oklch(0.380 0.0273 53.15)",
+          "oklch(0.500 0.0273 53.15)",
+          "oklch(0.620 0.0273 53.15)",
+          "oklch(0.740 0.0273 53.15)",
+          "oklch(0.860 0.0191 53.15)",
+          "oklch(0.950 0.0068 53.15)"
+        ]
+      },
+      "warning": {
+        "role": "tertiary",
+        "displayName": "Amber context",
+        "tonalRamp": [
+          "oklch(0.150 0.0329 73.24)",
+          "oklch(0.260 0.0692 73.24)",
+          "oklch(0.380 0.0988 73.24)",
+          "oklch(0.500 0.0988 73.24)",
+          "oklch(0.620 0.0988 73.24)",
+          "oklch(0.740 0.0988 73.24)",
+          "oklch(0.860 0.0692 73.24)",
+          "oklch(0.950 0.0247 73.24)"
+        ]
+      },
+      "warning-soft": {
+        "role": "tertiary",
+        "displayName": "Soft amber",
+        "tonalRamp": [
+          "oklch(0.150 0.0151 89.07)",
+          "oklch(0.260 0.0317 89.07)",
+          "oklch(0.380 0.0454 89.07)",
+          "oklch(0.500 0.0454 89.07)",
+          "oklch(0.620 0.0454 89.07)",
+          "oklch(0.740 0.0454 89.07)",
+          "oklch(0.860 0.0317 89.07)",
+          "oklch(0.950 0.0113 89.07)"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Muted red",
+        "tonalRamp": [
+          "oklch(0.150 0.0422 31.20)",
+          "oklch(0.260 0.0885 31.20)",
+          "oklch(0.380 0.1265 31.20)",
+          "oklch(0.500 0.1265 31.20)",
+          "oklch(0.620 0.1265 31.20)",
+          "oklch(0.740 0.1265 31.20)",
+          "oklch(0.860 0.0885 31.20)",
+          "oklch(0.950 0.0316 31.20)"
+        ]
+      },
+      "danger-soft": {
+        "role": "tertiary",
+        "displayName": "Soft red",
+        "tonalRamp": [
+          "oklch(0.150 0.0076 41.41)",
+          "oklch(0.260 0.0161 41.41)",
+          "oklch(0.380 0.0229 41.41)",
+          "oklch(0.500 0.0229 41.41)",
+          "oklch(0.620 0.0229 41.41)",
+          "oklch(0.740 0.0229 41.41)",
+          "oklch(0.860 0.0161 41.41)",
+          "oklch(0.950 0.0057 41.41)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Page title",
+        "purpose": "Native Georgia on iOS; platform serif on Android. Baseline 32/39 logical units; portable preview uses CSS px."
+      },
+      "heading": {
+        "displayName": "Section heading",
+        "purpose": "Regular serif 22/29; Explore templates tighten to 22/28."
+      },
+      "card-title": {
+        "displayName": "Home card title",
+        "purpose": "Compact regular serif 20/26, with wrapping names."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Native system font, baseline 16/24, follows native text scaling."
+      },
+      "label": {
+        "displayName": "Action and report label",
+        "purpose": "Native system semibold 16/23."
+      },
+      "caption": {
+        "displayName": "Context and timestamp",
+        "purpose": "Native system 14/21, allowed to wrap."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "navigation-fade",
+        "value": "180ms",
+        "purpose": "Custom tab change, no translation."
+      },
+      {
+        "name": "nested-transition",
+        "value": "200ms; translateY 8 native logical units to 0",
+        "purpose": "Custom nested journey movement; never gates state or focus."
+      },
+      {
+        "name": "local-change",
+        "value": "120ms",
+        "purpose": "Terracotta background cue for newly queued work."
+      },
+      {
+        "name": "shared-change",
+        "value": "180ms",
+        "purpose": "Sage background cue only for a changed displayed accepted snapshot."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "80ms opacity; 0 translation",
+        "purpose": "Reduced-motion substitution for custom transitions; native modal behavior is separate."
+      },
+      {
+        "name": "ease-out",
+        "value": "Easing.out(Easing.cubic)",
+        "purpose": "Installed React Native easing used by custom transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "expanded-navigation",
+        "value": "window width >= 700 native logical units AND width / fontScale >= 480"
+      },
+      {
+        "name": "stacked-compact-navigation",
+        "value": "expanded-navigation condition is false AND width / fontScale < 240; three full-width bottom rows, each minimum 48 native logical units high, with horizontal icon and label; container gap and padding 4"
+      },
+      {
+        "name": "single-column-explore",
+        "value": "window width < 360 native logical units OR fontScale > 1.2"
+      },
+      {
+        "name": "stacked-laundry-sequence",
+        "value": "fontScale > 1.1"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "description": "Illustrative web translation of native appearance. CSS focus and hover are panel affordances; the app retains native semantics and touch feedback.",
+      "html": "<button class=\"ds-button-primary\">Confirm &amp; add card</button>",
+      "css": ".ds-button-primary { min-height:48px;padding:12px 16px;border:1px solid #2E5B45;border-radius:14px;background:#2E5B45;color:#FFFBF4;font:600 16px/23px system-ui,sans-serif;text-align:center;white-space:normal;cursor:pointer; }.ds-button-primary:hover,.ds-button-primary:active { background:#E2EAD6; } .ds-button-primary:focus-visible { outline:2px solid #2E5B45;outline-offset:3px; }.ds-button-primary:hover,.ds-button-primary:active { background:#204332; }.ds-button-primary:disabled { background:#ECE5D6;border-color:#ECE5D6;color:#56604F;cursor:default; }",
+      "refersTo": "button-primary"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "description": "Illustrative web translation of native appearance. CSS focus and hover are panel affordances; the app retains native semantics and touch feedback.",
+      "html": "<button class=\"ds-button-secondary\">Preview card</button>",
+      "css": ".ds-button-secondary { min-height:48px;padding:12px 16px;border:1px solid #2E5B45;border-radius:14px;background:#FFFBF4;color:#2E5B45;font:600 16px/23px system-ui,sans-serif;text-align:center;white-space:normal;cursor:pointer; }.ds-button-secondary:hover,.ds-button-secondary:active { background:#E2EAD6; } .ds-button-secondary:focus-visible { outline:2px solid #2E5B45;outline-offset:3px; }.ds-button-secondary:disabled { background:#ECE5D6;border-color:#ECE5D6;color:#56604F;cursor:default; }",
+      "refersTo": "button-secondary"
+    },
+    {
+      "name": "Quiet button",
+      "kind": "button",
+      "description": "Illustrative web translation of native appearance. CSS focus and hover are panel affordances; the app retains native semantics and touch feedback.",
+      "html": "<button class=\"ds-button-quiet\">Report watered</button>",
+      "css": ".ds-button-quiet { min-height:48px;padding:12px 16px;border:1px solid #8C8371;border-radius:14px;background:transparent;color:#2E5B45;font:600 16px/23px system-ui,sans-serif;text-align:center;white-space:normal;cursor:pointer; }.ds-button-quiet:hover,.ds-button-quiet:active { background:#E2EAD6; } .ds-button-quiet:focus-visible { outline:2px solid #2E5B45;outline-offset:3px; }.ds-button-quiet:disabled { background:#ECE5D6;border-color:#ECE5D6;color:#56604F;cursor:default; }",
+      "refersTo": "button-quiet"
+    },
+    {
+      "name": "Danger button",
+      "kind": "button",
+      "description": "Illustrative web translation of native appearance. CSS focus and hover are panel affordances; the app retains native semantics and touch feedback.",
+      "html": "<button class=\"ds-button-danger\">Delete household</button>",
+      "css": ".ds-button-danger { min-height:48px;padding:12px 16px;border:1px solid #8F3426;border-radius:14px;background:#FFFBF4;color:#8F3426;font:600 16px/23px system-ui,sans-serif;text-align:center;white-space:normal;cursor:pointer; }.ds-button-danger:hover,.ds-button-danger:active { background:#E2EAD6; } .ds-button-danger:focus-visible { outline:2px solid #2E5B45;outline-offset:3px; }.ds-button-danger:disabled { background:#ECE5D6;border-color:#ECE5D6;color:#56604F;cursor:default; }",
+      "refersTo": "button-danger"
+    },
+    {
+      "name": "Labeled field",
+      "kind": "input",
+      "description": "Illustrative web translation of native appearance. Native keyboards, input preservation, validation focus, and announcements remain in the app.",
+      "html": "<label class=\"ds-field\">Card name<input class=\"ds-field-input\" value=\"Balcony plants\" aria-describedby=\"ds-field-hint\" /><span id=\"ds-field-hint\" class=\"ds-field-hint\">Up to 80 characters.</span></label>",
+      "css": ".ds-field { display:grid;gap:7px;color:#1E2B24;font:600 16px/23px system-ui,sans-serif; } .ds-field-input { min-height:28px;padding:12px 14px;border:1px solid #8C8371;border-radius:12px;background:#FFFBF4;color:#1E2B24;font:400 16px/24px system-ui,sans-serif; } .ds-field-input:hover { border-color:#2E5B45; } .ds-field-input:focus-visible { outline:2px solid #2E5B45;outline-offset:2px; } .ds-field-input[aria-invalid=true] { border:2px solid #8F3426; } .ds-field-input:disabled { color:#56604F; } .ds-field-hint { color:#56604F;font:400 14px/21px system-ui,sans-serif; }",
+      "refersTo": "field"
+    },
+    {
+      "name": "Compact navigation",
+      "kind": "nav",
+      "description": "Illustrative web translation of native appearance. Static ordinary compact Home selection only. Expanded windows use the native rail; narrow windows with enlarged text use three full-width stacked bottom rows when width / fontScale < 240 and the rail condition is false. This snippet does not navigate or simulate native font scaling.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"HouseSignal\"><button class=\"ds-tab ds-tab-selected\" aria-current=\"page\"><svg aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#2E5B45\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"m3 10 9-7 9 7v10H3z\"/><path d=\"M9 20v-7h6v7\"/></svg>Home</button><button class=\"ds-tab\"><svg aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#2E5B45\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m16 8-2 6-6 2 2-6z\"/></svg>Explore</button><button class=\"ds-tab\"><svg aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#2E5B45\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 15a5 5 0 0 1 4 4v2\"/></svg>Household</button></nav>",
+      "css": ".ds-tabs { display:flex;gap:8px;padding:8px;background:#FFFBF4;border-top:1px solid #E3D9C6; } .ds-tab { flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px;border:0;border-radius:14px;background:transparent;color:#56604F;font:400 14px/21px system-ui,sans-serif;white-space:normal;cursor:pointer; } .ds-tab svg { stroke:currentColor; } .ds-tab-selected { background:#E2EAD6;color:#2E5B45;font-weight:600; }.ds-tab:hover,.ds-tab:active { background:#E2EAD6; } .ds-tab:focus-visible { outline:2px solid #2E5B45;outline-offset:3px; }",
+      "refersTo": "tab-selected"
+    },
+    {
+      "name": "Audit status tag",
+      "kind": "chip",
+      "description": "Illustrative web translation of native appearance. These are informational labels, not clickable filters.",
+      "html": "<span class=\"ds-tag\">Withdrawn</span><span class=\"ds-tag ds-tag-warning\">Not applied</span>",
+      "css": ".ds-tag { display:inline-block;max-width:100%;padding:6px 10px;margin:4px;border-radius:8px;background:#E2EAD6;color:#2E5B45;font:500 14px/21px system-ui,sans-serif; } .ds-tag-warning { background:#FAEDCC;color:#7A4F00; }",
+      "refersTo": "tag"
+    },
+    {
+      "name": "Paper panel",
+      "kind": "card",
+      "description": "Illustrative web translation of native appearance. Used for explanatory content and decisions; routine Home rows remain flat.",
+      "html": "<section class=\"ds-panel\"><h3 class=\"ds-panel-title\">Your reviewed details are kept</h3><p class=\"ds-panel-body\">Try confirming again when the phone can save your card.</p></section>",
+      "css": ".ds-panel { display:grid;gap:14px;padding:18px;border:1px solid #E3D9C6;border-radius:16px;background:#FFFBF4; } .ds-panel-title { margin:0;color:#1E2B24;font:400 22px/29px Georgia,serif; } .ds-panel-body { margin:0;color:#1E2B24;font:400 16px/24px system-ui,sans-serif; }",
+      "refersTo": "panel"
+    },
+    {
+      "name": "Flat Home report row",
+      "kind": "custom",
+      "description": "Illustrative web translation of native appearance. Synthetic report; local copy does not replace the accepted report. Preview buttons never record or share data.",
+      "html": "<article class=\"ds-report\"><header class=\"ds-report-heading\"><span class=\"ds-report-symbol\"><svg aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" width=\"35\" height=\"35\" viewBox=\"0 0 48 48\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"M24 30C24 22 18 16 10 15c0 8 6 14 14 15z\" fill=\"#8FA67A\"/><path d=\"M24 30c0-9 5-16 14-18 1 9-5 17-14 18z\" fill=\"#2E5B45\"/><path d=\"M24 31V20\" stroke=\"#2E5B45\" stroke-width=\"2\"/><path d=\"M14 30h20l-2.5 13a2 2 0 0 1-2 1.6H18.5a2 2 0 0 1-2-1.6z\" fill=\"#C2673F\"/><path d=\"M13 30h22\" stroke=\"#9E4424\" stroke-width=\"2.5\"/></svg></span><h3>Balcony plants</h3></header><strong class=\"ds-report-label\">Reported watered</strong><p class=\"ds-report-caption\">Sam · 3 days ago</p><div class=\"ds-report-local\"><strong>Report saved on this phone</strong><p>Not shared yet. The last shared report is unchanged.</p></div><div class=\"ds-report-actions\"><button class=\"ds-report-button\">Report watered</button><button class=\"ds-report-history\" aria-label=\"View Balcony plants history\"><svg aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#2E5B45\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"M3 9V4M3 9h5\"/><path d=\"M3 9a9 9 0 1 1 1 9M12 7v5l3 2\"/></svg></button></div></article>",
+      "css": ".ds-report { display:grid;gap:8px;padding:16px 0;border-top:1px solid #E3D9C6;background:#F5EFE3;color:#1E2B24;font:400 16px/24px system-ui,sans-serif; } .ds-report-heading { display:flex;align-items:center;gap:10px; } .ds-report-heading h3 { flex:1;min-width:0;margin:0;font:400 20px/26px Georgia,serif; } .ds-report-symbol { width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:#E2EAD6; } .ds-report-label { font:600 16px/23px system-ui,sans-serif; } .ds-report-caption { margin:0;color:#56604F;font-size:14px;line-height:21px; } .ds-report-local { display:grid;gap:5px;padding-top:8px;margin-top:4px;color:#9E4424; } .ds-report-local p { margin:0;font-size:14px;line-height:21px; } .ds-report-actions { display:flex;align-items:center;gap:8px; } .ds-report-button { flex:1;min-width:0;min-height:48px;padding:12px 16px;border:1px solid #8C8371;border-radius:14px;background:transparent;color:#2E5B45;font:600 16px/23px system-ui,sans-serif;white-space:normal;cursor:pointer; } .ds-report-history { width:48px;min-height:48px;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;cursor:pointer; }.ds-report-button:hover,.ds-report-button:active { background:#E2EAD6; } .ds-report-button:focus-visible { outline:2px solid #2E5B45;outline-offset:3px; }.ds-report-history:hover,.ds-report-history:active { background:#E2EAD6; } .ds-report-history:focus-visible { outline:2px solid #2E5B45;outline-offset:3px; }"
+    },
+    {
+      "name": "Explore template",
+      "kind": "card",
+      "description": "Illustrative web translation of native appearance. Actual template selection opens a preview before configuration or saving; this panel does not implement that flow.",
+      "html": "<button class=\"ds-template\"><span class=\"ds-template-symbol\"><svg aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" width=\"45\" height=\"45\" viewBox=\"0 0 48 48\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"M24 30C24 22 18 16 10 15c0 8 6 14 14 15z\" fill=\"#8FA67A\"/><path d=\"M24 30c0-9 5-16 14-18 1 9-5 17-14 18z\" fill=\"#2E5B45\"/><path d=\"M24 31V20\" stroke=\"#2E5B45\" stroke-width=\"2\"/><path d=\"M14 30h20l-2.5 13a2 2 0 0 1-2 1.6H18.5a2 2 0 0 1-2-1.6z\" fill=\"#C2673F\"/><path d=\"M13 30h22\" stroke=\"#9E4424\" stroke-width=\"2.5\"/></svg></span><span class=\"ds-template-title\">Plants</span><span class=\"ds-template-body\">A small note for the green things you share.</span><span class=\"ds-template-link\">Preview card</span></button>",
+      "css": ".ds-template { display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:320px;padding:16px;border:1px solid #E3D9C6;border-radius:16px;background:#FFFBF4;color:#1E2B24;text-align:left;cursor:pointer; } .ds-template-symbol { width:52px;height:52px;display:grid;place-items:center;border-radius:10px;background:#E2EAD6; } .ds-template-title { font:400 22px/28px Georgia,serif; } .ds-template-body { font:400 16px/24px system-ui,sans-serif; } .ds-template-link { margin-top:auto;padding-top:4px;color:#2E5B45;font:600 14px/21px system-ui,sans-serif; }.ds-template:hover,.ds-template:active { background:#E2EAD6; } .ds-template:focus-visible { outline:2px solid #2E5B45;outline-offset:3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "A quiet shared notebook for home",
+    "overview": "The approved Revision 4 identity pairs warm cream surfaces, forest-green controls, terracotta local-change cues, serif headings, and familiar native body text. It makes a household report feel personal and easy to scan while keeping its author, time, and sharing state clear.\n\nExpression belongs in the typography, small original geometric illustrations, and measured spacing. Routine reports use flat rows; richer paper surfaces support discovery, forms, and decisions. Motion acknowledges navigation or a real state change without delaying an action.",
+    "keyCharacteristics": [
+      "Warm light surfaces and restrained semantic color.",
+      "Serif landmarks with readable native system text.",
+      "Compact flat reporting rows and deliberate card discovery.",
+      "Explicit pending, rejected, and accepted states.",
+      "Small, interruptible motion with reduced-motion support."
+    ],
+    "rules": [
+      {
+        "name": "The Sharing State Rule",
+        "body": "A local-change cue must never imply shared acceptance. Accepted-report text remains derived from accepted history.",
+        "section": "colors"
+      },
+      {
+        "name": "The Full Text Rule",
+        "body": "Let names, labels, errors, and actions wrap. Preserve font scaling and adapt layout instead of shrinking critical text or truncating it. Decorative avatar initials are the sole Home exception because the full member names remain in the accessibility label.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Surface Rule",
+        "body": "Group routine reports with spacing and separators. Give a container a visual boundary when it has a distinct interaction or decision to contain.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** preserve the warm light palette, serif landmarks, and native system body text.",
+      "**Do** keep routine reports compact, flat, and readable at enlarged text sizes.",
+      "**Do** state whether a change is saved on this phone, shared, rejected, or not applied.",
+      "**Do** retain entered values after recoverable failures and show feedback beside the affected action.",
+      "**Do** preserve captured report wording and expose correction relationships in human terms.",
+      "**Do** verify keyboard, safe-area, focus, and accessibility behavior on the target native platform."
+    ],
+    "donts": [
+      "**Don't** turn elapsed time or a person's report into verified physical household status.",
+      "**Don't** animate a pending operation as though shared acceptance has occurred.",
+      "**Don't** use color alone to explain status, failure, or selection.",
+      "**Don't** add scores, streaks, decorative dashboards, or repeated raised cards to routine Home reporting.",
+      "**Don't** treat sidecar web previews or synthetic fixtures as evidence of native iOS or real multi-phone acceptance."
+    ]
+  }
+}

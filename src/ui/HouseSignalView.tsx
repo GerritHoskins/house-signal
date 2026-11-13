@@ -1,68 +1,166 @@
-import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Crypto from 'expo-crypto';
 import { AuthScreen, SetupScreen } from './AccessScreens';
 import { CardEditor } from './CardEditor';
 import { CardHistory } from './CardHistory';
 import { Dashboard } from './Dashboard';
+import { Explore } from './Explore';
 import { HouseholdSettings } from './HouseholdSettings';
-import { Body, Button, Caption, Heading, Panel, colors, styles } from './components';
+import { Body, Button, Caption, ConfirmDialog, Heading, HouseArt, Icon, MotionView, Panel, colors, styles } from './components';
+import { editorDirty, makeEditorDraft, previousEditorStep, type EditorDraftState } from './editorState';
+import { initialNavigation, navigationReducer, type MainTab } from './navigation';
 import type { HouseSignalViewProps } from './types';
 
+/** Identity/access boundaries unmount presentation drafts; session expiry does not. */
 export function HouseSignalView(props: HouseSignalViewProps) {
-  const [screen, setScreen] = useState<'dashboard' | 'settings' | 'history' | 'editor'>('dashboard');
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const scope = `${props.session?.userId ?? 'signed-out'}:${props.local.snapshot?.household.id ?? (props.local.accessRevoked ? 'revoked' : 'setup')}`;
+  return <ScopedHouseSignalView key={scope} {...props} />;
+}
+
+function ScopedHouseSignalView(props: HouseSignalViewProps) {
+  const [nav, dispatch] = useReducer(navigationReducer, undefined, initialNavigation);
+  const [discard, setDiscard] = useState<'create' | 'edit' | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const householdId = props.local.snapshot?.household.id;
-  useEffect(() => { setScreen('dashboard'); setSelectedCardId(null); }, [props.session?.userId, householdId]);
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []);
-  const selectedCard = props.local.snapshot?.cards.find(card => card.id === selectedCardId) ?? null;
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const keyboardContainer = useRef<React.ComponentRef<typeof View>>(null);
+  const { width, fontScale } = useWindowDimensions();
+  const expanded = width >= 700 && width / fontScale >= 480;
+  const stackedNavigation = !expanded && width / fontScale < 240;
+  const homeScroll = useRef<React.ComponentRef<typeof ScrollView>>(null), exploreScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollToCard = useCallback((heading: React.ComponentRef<typeof Text>) => {
+    const content = homeScroll.current?.getInnerViewRef();
+    if (content) heading.measureLayout(content,
+      (_x, y) => homeScroll.current?.scrollTo({ y: Math.max(0, y - 24), animated: false }),
+      () => homeScroll.current?.scrollToEnd({ animated: false }));
+  }, []);
   const shared = !!props.session && !!props.local.snapshot && !props.local.accessRevoked;
-  const tabScreen = screen === 'dashboard' || screen === 'settings';
+  const recovering = !!props.sessionExpired || !!props.credentialFailure;
+  const selectedCard = props.local.snapshot?.cards.find(card => card.id === nav.selectedCardId) ?? null;
+  const editingCard = props.local.snapshot?.cards.find(card => card.id === nav.edit?.id) ?? null;
+  const homeStep = nav.home === 'editor' ? nav.edit?.step ?? 'configure' : nav.home;
+  const exploreStep = nav.create?.step ?? 'explore';
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []);
+  useEffect(() => { if (!recovering) setRecoveryOpen(false); }, [recovering]);
+  useEffect(() => { homeScroll.current?.scrollTo({ y: 0, animated: false }); }, [homeStep, nav.selectedCardId]);
+  useEffect(() => { exploreScroll.current?.scrollTo({ y: 0, animated: false }); }, [exploreStep]);
+  const statusMessage = props.error || props.notice;
+  useEffect(() => {
+    if (Platform.OS === 'ios' && statusMessage) AccessibilityInfo.announceForAccessibilityWithOptions(statusMessage, { queue: !props.error });
+  }, [statusMessage, props.error]);
+  const routeLabel = nav.tab === 'household' ? 'Household' : nav.tab === 'explore'
+    ? nav.create ? nav.create.step === 'review' ? 'Review your new card' : nav.create.step === 'configure' ? 'Set up your card' : nav.create.name : 'Choose a card'
+    : nav.home === 'board' ? props.local.snapshot?.household.name ?? 'Home' : nav.home === 'history' ? selectedCard?.name ?? 'Home' : nav.edit?.step === 'review' ? 'Review card changes' : 'Edit card';
+  useEffect(() => { if (shared) AccessibilityInfo.announceForAccessibility(routeLabel); }, [shared, routeLabel, nav.tab]);
+  const cancelEditor = useCallback((kind: 'create' | 'edit') => {
+    if (props.busy) return;
+    const draft = kind === 'create' ? nav.create : nav.edit;
+    if (draft && editorDirty(draft)) setDiscard(kind);
+    else dispatch({ type: kind === 'create' ? 'discard-create' : 'discard-edit' });
+  }, [nav.create, nav.edit, props.busy]);
+  const backEditor = useCallback((kind: 'create' | 'edit') => {
+    if (props.busy) return;
+    const draft = kind === 'create' ? nav.create : nav.edit;
+    const previous = draft && previousEditorStep(draft);
+    if (previous) dispatch({ type: kind === 'create' ? 'update-create' : 'update-edit', draft: previous }); else cancelEditor(kind);
+  }, [nav.create, nav.edit, props.busy, cancelEditor]);
   useEffect(() => {
     if (!shared) return;
-    const label = screen === 'dashboard' ? 'Household dashboard' : screen === 'settings' ? 'Household settings'
-      : screen === 'editor' ? selectedCardId ? 'Edit activity card' : 'Create activity card' : 'Activity history';
-    AccessibilityInfo.announceForAccessibility(label);
-  }, [screen, selectedCardId, shared]);
-  const statusMessage = props.error || props.notice;
-  const statusIsError = !!props.error;
-  useEffect(() => {
-    // Live regions cover TalkBack; iOS needs an explicit status announcement.
-    if (Platform.OS === 'ios' && statusMessage) {
-      AccessibilityInfo.announceForAccessibilityWithOptions(statusMessage, { queue: !statusIsError });
-    }
-  }, [statusMessage, statusIsError]);
-  return <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView key={`${screen}-${selectedCardId ?? 'home'}`} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
-        refreshControl={shared && tabScreen ? <RefreshControl refreshing={props.syncing} tintColor={colors.primary}
-          enabled={!props.busy && props.online && !props.sessionExpired} onRefresh={() => { void props.onSync().catch(() => undefined); }} /> : undefined}>
-        <View style={styles.header}><Text style={styles.brand}>HOUSE SIGNAL</Text><Caption>A shared memory for home</Caption></View>
-        {props.error ? <View style={[styles.panel, styles.error]} accessibilityLiveRegion="assertive">
-          <Text accessibilityRole="alert" style={styles.errorText}>{props.error}</Text>
-          <Button title="Dismiss message" tone="quiet" onPress={props.onClearMessage} />
-        </View> : props.notice ? <View style={[styles.panel, styles.notice]} accessibilityLiveRegion="polite"><Body>{props.notice}</Body><Button title="Dismiss message" tone="quiet" onPress={props.onClearMessage} /></View> : null}
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (recoveryOpen) { if (!props.busy) { Keyboard.dismiss(); setRecoveryOpen(false); } return true; }
+      if (nav.tab === 'explore' && nav.create) { backEditor('create'); return true; }
+      if (nav.tab === 'home' && nav.home === 'editor') { backEditor('edit'); return true; }
+      if (nav.tab === 'home' && nav.home === 'history') { dispatch({ type: 'board' }); return true; }
+      if (nav.tab !== 'home') { dispatch({ type: 'tab', tab: 'home' }); return true; }
+      return false;
+    });
+    return () => listener.remove();
+  }, [shared, nav.tab, nav.home, nav.create, backEditor, recoveryOpen, props.busy]);
+
+  const notices = <>
+    {props.error ? <View style={[styles.panel, styles.error]} accessibilityLiveRegion="assertive"><Text accessibilityRole="alert" style={styles.errorText}>{props.error}</Text><Button title="Dismiss message" tone="quiet" onPress={props.onClearMessage} /></View>
+      : props.notice && !props.notice.startsWith('Saved on this phone.') ? <View style={[styles.panel, styles.notice]} accessibilityLiveRegion="polite"><Body>{props.notice}</Body><Button title="Dismiss message" tone="quiet" onPress={props.onClearMessage} /></View> : null}
+    {recovering && shared ? <View style={[styles.panel, { backgroundColor: colors.warningSoft }]}>
+      <Heading>{props.credentialFailure ? 'Reconnect your account' : 'Sign in to share'}</Heading>
+      <Body>Your saved copy and phone-only changes remain here. You can keep recording while you reconnect.</Body>
+      <Button title="Reconnect your account" tone="secondary" disabled={props.busy} onPress={() => { Keyboard.dismiss(); setRecoveryOpen(true); }} />
+    </View> : null}
+  </>;
+  const tabs: { id: MainTab; label: string }[] = [{ id: 'home', label: 'Home' }, { id: 'explore', label: 'Explore' }, { id: 'household', label: 'Household' }];
+  const navigation = <View style={[styles.tabs, expanded && shell.rail, stackedNavigation && shell.stackedTabs]} accessibilityRole="tablist">
+    {tabs.map(tab => <Pressable key={tab.id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: nav.tab === tab.id }}
+      onPress={() => { Keyboard.dismiss(); dispatch({ type: 'tab', tab: tab.id }); }} style={({ pressed }) => [styles.tab, expanded && shell.railTab, stackedNavigation && shell.stackedTab, nav.tab === tab.id && styles.tabSelected, pressed && styles.pressed]}>
+      <Icon name={tab.id} color={nav.tab === tab.id ? colors.primary : colors.muted} /><Text style={[styles.tabText, nav.tab === tab.id && styles.tabTextSelected]}>{tab.label}</Text>
+    </Pressable>)}
+  </View>;
+  const editProps = (kind: 'create' | 'edit', draft: EditorDraftState) => ({
+    card: kind === 'edit' ? editingCard : null, draft, busy: props.busy,
+    onChange: (next: EditorDraftState) => dispatch({ type: kind === 'create' ? 'update-create' : 'update-edit', draft: next }),
+    onSave: props.onSaveCard,
+    onSaved: () => dispatch({ type: kind === 'create' ? 'saved-create' : 'saved-edit', cardId: draft.id! }),
+    onBack: () => backEditor(kind), onCancel: () => cancelEditor(kind),
+  });
+  const refresh = <RefreshControl refreshing={props.syncing} tintColor={colors.primary} enabled={!props.busy && props.online && !recovering}
+    onRefresh={() => { void props.onSync().catch(() => undefined); }} />;
+
+  return <SafeAreaView style={styles.page} edges={['top', 'bottom', 'left', 'right']}>
+    <View ref={keyboardContainer} style={shell.fill} onLayout={() => {
+      keyboardContainer.current?.measureInWindow((_x, y) => setKeyboardOffset(y));
+    }}>
+    <KeyboardAvoidingView style={shell.fill} behavior="padding" keyboardVerticalOffset={keyboardOffset}>
+      {!shared || props.loading || !props.configured ? <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {notices}
         {props.loading ? <Panel><ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading household" /><Heading>Opening your household…</Heading><Caption>Checking the saved copy and your sign-in session.</Caption></Panel>
-          : !props.configured ? <>
-            <Text accessibilityRole="header" style={styles.title}>Your home, remembered.</Text>
-            <Panel><Heading>This build is not connected yet</Heading><Body>Your household service must be configured before you can sign in or share reports.</Body><Caption>Ask the person setting up HouseSignal for the configured private installation. No activity has been recorded.</Caption></Panel>
-            <Panel><Heading>Small reports. A clearer picture.</Heading><Body>Remember the last laundry cycle, when plants were watered, or whether recycling was taken out — with each person’s reports and corrections kept visible.</Body></Panel>
-          </> : !props.session ? <AuthScreen {...props} /> : !shared ? <>{props.sessionExpired || props.credentialFailure ? <AuthScreen {...props} /> : null}<SetupScreen {...props} /></> : <>
-            {props.sessionExpired || props.credentialFailure ? <AuthScreen {...props} /> : null}
-            {tabScreen ? <View style={styles.tabs} accessibilityRole="tablist">
-              {([{ id: 'dashboard', label: 'Dashboard' }, { id: 'settings', label: 'Household' }] as const).map(tab => <Pressable key={tab.id}
-                accessibilityRole="tab" accessibilityState={{ selected: screen === tab.id }} onPress={() => setScreen(tab.id)} style={[styles.tab, screen === tab.id && styles.tabSelected]}>
-                <Text style={[styles.tabText, screen === tab.id && styles.tabTextSelected]}>{tab.label}</Text>
-              </Pressable>)}
-            </View> : null}
-            {screen === 'editor' ? <CardEditor card={selectedCard} busy={props.busy} onSave={props.onSaveCard}
-              onClose={() => setScreen(selectedCard ? 'history' : 'dashboard')} />
-              : screen === 'history' && selectedCard ? <CardHistory key={selectedCard.id} {...props} card={selectedCard} onClose={() => setScreen('dashboard')} onEdit={() => setScreen('editor')} />
-                : screen === 'settings' ? <HouseholdSettings {...props} />
-                  : <Dashboard {...props} now={now} onCreateCard={() => { setSelectedCardId(null); setScreen('editor'); }} onOpenCard={card => { setSelectedCardId(card.id); setScreen('history'); }} />}
-          </>}
-      </ScrollView>
+          : !props.configured ? <><HouseArt /><Text accessibilityRole="header" style={styles.title}>A home, a few shared moments.</Text><Panel><Heading>This build is not connected yet</Heading><Body>Your household service must be configured before you can sign in or share reports.</Body><Caption>Ask the person setting up HouseSignal for the configured private installation. No activity has been recorded.</Caption></Panel></>
+            : !props.session ? <AuthScreen {...props} /> : <>{recovering ? <AuthScreen {...props} /> : null}<SetupScreen {...props} /></>}
+      </ScrollView> : <><View style={[shell.fill, expanded && shell.horizontal, recoveryOpen && shell.hidden]} accessibilityElementsHidden={recoveryOpen} importantForAccessibility={recoveryOpen ? 'no-hide-descendants' : 'auto'}>
+        {expanded ? navigation : null}
+        <View style={shell.fill}>
+          <ScrollView ref={homeScroll} style={nav.tab !== 'home' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'home'} importantForAccessibility={nav.tab === 'home' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={nav.home === 'board' ? refresh : undefined}>
+            {nav.tab === 'home' ? notices : null}
+            <MotionView transitionKey={`${nav.tab}:${homeStep}:${nav.selectedCardId ?? ''}`} nested={nav.home !== 'board'}>
+              {nav.home === 'editor' && nav.edit && editingCard ? <CardEditor {...editProps('edit', nav.edit)} />
+                : nav.home === 'history' && selectedCard ? <CardHistory {...props} card={selectedCard} now={now} onClose={() => dispatch({ type: 'board' })}
+                  editBlockedReason={nav.edit && nav.edit.id !== selectedCard.id ? `Finish editing ${nav.edit.name} first. Your draft is available from Home.` : undefined}
+                  onEdit={() => dispatch({ type: 'edit', draft: nav.edit ?? makeEditorDraft(selectedCard, 'edit') })} />
+                  : <Dashboard {...props} now={now} focusCardId={nav.focusCardId ?? undefined} onFocusCard={scrollToCard} retainedEditName={nav.edit?.name} onResumeEdit={() => dispatch({ type: 'resume-edit' })}
+                    onCreateCard={() => dispatch({ type: 'tab', tab: 'explore' })} onOpenCard={card => dispatch({ type: 'history', cardId: card.id })} />}
+            </MotionView>
+          </ScrollView>
+          <ScrollView ref={exploreScroll} style={nav.tab !== 'explore' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'explore'} importantForAccessibility={nav.tab === 'explore' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {nav.tab === 'explore' ? notices : null}
+            <MotionView transitionKey={`${nav.tab}:${exploreStep}`} nested={!!nav.create}>
+              <View style={nav.create ? shell.hidden : undefined} accessibilityElementsHidden={!!nav.create} importantForAccessibility={nav.create ? 'no-hide-descendants' : 'auto'}>
+                <Explore busy={props.busy} onChoose={template => dispatch({ type: 'create', draft: makeEditorDraft({ ...template.config, id: Crypto.randomUUID() }) })} />
+              </View>
+              {nav.create ? <CardEditor {...editProps('create', nav.create)} /> : null}
+            </MotionView>
+          </ScrollView>
+          <ScrollView style={nav.tab !== 'household' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'household'} importantForAccessibility={nav.tab === 'household' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={refresh}>
+            {nav.tab === 'household' ? notices : null}<MotionView transitionKey={nav.tab}><HouseholdSettings {...props} /></MotionView>
+          </ScrollView>
+          {Platform.OS === 'android' && props.notice?.startsWith('Saved on this phone.') ? <Text accessibilityLiveRegion="polite" style={shell.liveMessage}>{props.notice}</Text> : null}
+        </View>
+        {!expanded ? navigation : null}
+      </View>
+      {recovering ? <ScrollView style={[shell.fill, !recoveryOpen && shell.hidden]} accessibilityElementsHidden={!recoveryOpen} importantForAccessibility={recoveryOpen ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Button title="Keep recording" tone="quiet" disabled={props.busy} onPress={() => { Keyboard.dismiss(); setRecoveryOpen(false); }} />
+        {props.error ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.errorText}>{props.error}</Text> : null}
+        <AuthScreen {...props} />
+      </ScrollView> : null}</>}
+      <ConfirmDialog visible={!!discard} title="Discard this draft?" message="Your unconfirmed changes will be lost. Nothing has been recorded or shared."
+        confirmLabel="Discard draft" cancelLabel="Keep editing" danger onCancel={() => setDiscard(null)}
+        onConfirm={async () => { if (discard) dispatch({ type: discard === 'create' ? 'discard-create' : 'discard-edit' }); }} />
     </KeyboardAvoidingView>
+    </View>
   </SafeAreaView>;
 }
+const shell = StyleSheet.create({
+  fill: { flex: 1 }, horizontal: { flexDirection: 'row' }, hidden: { display: 'none' },
+  rail: { width: 124, flexDirection: 'column', borderTopWidth: 0, borderRightWidth: 1, borderRightColor: colors.line, paddingTop: 20, gap: 12 },
+  railTab: { flex: 0, minHeight: 80 }, liveMessage: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
+  stackedTabs: { flexDirection: 'column', gap: 4, padding: 4 },
+  stackedTab: { flex: 0, minHeight: 48, flexDirection: 'row', justifyContent: 'flex-start', paddingHorizontal: 16, gap: 12 },
+});

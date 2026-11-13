@@ -1,78 +1,140 @@
-import React, { useState } from 'react';
-import { Text, View } from 'react-native';
-import type { Card, CardKind, Preset } from '../domain/types';
-import { suggestTemplates } from '../domain/templates';
-import { Body, Button, Caption, Field, Heading, Panel, Tag, styles } from './components';
+import React, { useRef, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
+import type { Card } from '../domain/types';
+import { Body, Button, Caption, CardSymbol, Field, colors, styles } from './components';
+import { saveReviewedDraft, templateForDraft, validateEditor, type EditorDraftState, type EditorField } from './editorState';
 import type { CardDraft } from './types';
 
-const presets: { label: string; preset: Preset; kind: CardKind; name: string; actionLabel: string }[] = [
-  { label: 'Custom activity', preset: 'custom', kind: 'event', name: '', actionLabel: 'Report done' },
-  { label: 'Plants', preset: 'plants', kind: 'last_done', name: 'Plants', actionLabel: 'Report watered' },
-  { label: 'Laundry', preset: 'laundry', kind: 'laundry', name: 'Laundry', actionLabel: 'Report laundry' },
-  { label: 'Trash / recycling', preset: 'trash', kind: 'event', name: 'Recycling', actionLabel: 'Report taken out' },
-];
+export interface CardEditorProps {
+  card: Card | null;
+  draft: EditorDraftState;
+  busy: boolean;
+  onChange(draft: EditorDraftState): void;
+  onSave(draft: CardDraft): Promise<void>;
+  onSaved(draft: CardDraft): void;
+  onBack(): void;
+  onCancel(): void;
+}
 
-export function CardEditor({ card, busy, onSave, onClose }: {
-  card: Card | null; busy: boolean; onSave(draft: CardDraft): Promise<void>; onClose(): void;
-}) {
-  const [name, setName] = useState(card?.name ?? '');
-  const [kind, setKind] = useState<CardKind>(card?.kind ?? 'event');
-  const [preset, setPreset] = useState<Preset>(card?.preset ?? 'custom');
-  const [actionLabel, setActionLabel] = useState(card?.actionLabel ?? 'Report done');
-  const [hours, setHours] = useState(card?.freshnessHours?.toString() ?? '');
-  const [description, setDescription] = useState('');
-  const [proposals, setProposals] = useState<Omit<CardDraft, 'id'>[] | null>(null);
-  const [validation, setValidation] = useState<string | null>(null);
-
-  const applyProposal = (proposal: Omit<CardDraft, 'id'>) => {
-    setName(proposal.name); setKind(proposal.kind); setPreset(proposal.preset);
-    setActionLabel(proposal.actionLabel); setHours(proposal.freshnessHours?.toString() ?? '');
-    setProposals(null); setValidation(null);
+export function CardEditor({ card, draft, busy, onChange, onSave, onSaved, onBack, onCancel }: CardEditorProps) {
+  const [validation, setValidation] = useState<{ field: EditorField; message: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saveInFlight = useRef(false);
+  const nameRef = useRef<TextInputInstance>(null);
+  const actionRef = useRef<TextInputInstance>(null);
+  const hoursRef = useRef<TextInputInstance>(null);
+  const blocked = busy || saving;
+  const template = templateForDraft(draft);
+  const editing = draft.mode === 'edit';
+  const typeLabel = draft.kind === 'laundry' ? 'Laundry cycle reports' : draft.kind === 'last_done' ? 'Last-done report' : 'Event reports';
+  const setField = (field: EditorField, value: string) => {
+    onChange({ ...draft, [field]: value });
+    if (validation?.field === field) setValidation(null);
   };
-  const save = async () => {
-    const fresh = hours.trim() ? Number(hours.trim()) : null;
-    if (!name.trim() || !actionLabel.trim()) { setValidation('Give the card a name and a clear report button.'); return; }
-    if (fresh !== null && (!Number.isInteger(fresh) || fresh < 1 || fresh > 8760)) { setValidation('Choose a whole number from 1 to 8,760 hours, or leave the interval blank.'); return; }
+  const review = () => {
+    const result = validateEditor(draft, card);
+    if (!result.valid) {
+      setValidation(result);
+      AccessibilityInfo.announceForAccessibility(result.message);
+      ({ name: nameRef, actionLabel: actionRef, hours: hoursRef })[result.field].current?.focus();
+      return;
+    }
     setValidation(null);
-    try {
-      await onSave({ ...(card ? { id: card.id } : {}), name: name.trim(), kind, preset, actionLabel: actionLabel.trim(), freshnessHours: fresh });
-      onClose();
-    } catch { /* controller displays error */ }
+    setSaveError(null);
+    onChange({ ...draft, name: result.config.name, actionLabel: result.config.actionLabel, step: 'review' });
   };
+  const confirm = async () => {
+    if (saveInFlight.current || blocked) return;
+    saveInFlight.current = true;
+    setSaveError(null);
+    setSaving(true);
+    let savedSuccessfully = false;
+    try {
+      const saved = await saveReviewedDraft(draft, card, onSave);
+      savedSuccessfully = true;
+      onSaved(saved);
+    } catch (failure) {
+      setSaveError(failure instanceof Error ? failure.message : 'Your card could not be saved. Please try again.');
+    }
+    finally {
+      // Keep a successful confirmation locked through the navigation render.
+      // A failed durable write stays retryable with the same reviewed values.
+      if (!savedSuccessfully) { saveInFlight.current = false; setSaving(false); }
+    }
+  };
+
+  if (draft.step === 'preview') return <>
+    <Button title="Back to Explore" tone="quiet" disabled={blocked} onPress={onBack} />
+    <View style={editor.art}><CardSymbol preset={draft.preset} kind={draft.kind} size={110} /></View>
+    <Text accessibilityRole="header" style={styles.title}>{draft.name}</Text>
+    <Body>{template.about}</Body>
+    <View style={editor.example}>
+      <Text style={styles.label}>An example report</Text>
+      <Text style={styles.body}>“{draft.kind === 'laundry' ? 'Started' : draft.actionLabel.replace(/^Report\s+/i, '')} · reported by Sam”</Text>
+      <Body>Shows what someone reported, who it was, and when. It never verifies the physical situation.</Body>
+    </View>
+    {draft.kind === 'laundry' ? <View style={editor.sequence}>
+      <Text style={styles.label}>Started → Cycle finished → Removed</Text>
+      <Caption>Each step needs its own deliberate report. A pending step must be shared before the next one.</Caption>
+    </View> : null}
+    <Button title="Make this card mine" disabled={blocked} onPress={() => onChange({ ...draft, step: 'configure' })} />
+    <Caption>This starts a draft. No card or report is created yet.</Caption>
+  </>;
+
+  if (draft.step === 'review') return <>
+    <Button title="Edit details" tone="quiet" disabled={blocked} onPress={onBack} />
+    <Text accessibilityRole="header" style={styles.title}>{editing ? 'Review card changes' : 'Review your new card'}</Text>
+    <View style={editor.review}>
+      <ReviewValue label="Card name" value={draft.name} />
+      <ReviewValue label="Report action" value={draft.kind === 'laundry' ? 'Report started → Report cycle finished → Report removed' : draft.actionLabel} />
+      <ReviewValue label="Card type" value={typeLabel} />
+      <ReviewValue label="Older report interval" value={draft.hours.trim() ? `${Number(draft.hours)} hours` : 'None chosen'} />
+    </View>
+    <Body>{editing ? 'New details apply only after sharing. Existing reports keep the wording they had when recorded.'
+      : 'Confirming adds the card to this phone’s queue. It becomes a shared card after acceptance.'}</Body>
+    <View style={editor.note}><Body>No activity will be recorded by creating or editing this card.</Body></View>
+    {saveError ? <View style={styles.stack} accessibilityLiveRegion="assertive">
+      <Text accessibilityRole="alert" style={styles.errorText}>{saveError}</Text>
+      <Caption>Your reviewed details are kept. Try confirming again.</Caption>
+    </View> : null}
+    <Button title={saving ? 'Saving on this phone…' : editing ? 'Confirm card changes' : 'Confirm & add card'} disabled={blocked}
+      onPress={() => { void confirm(); }} />
+    <Button title="Keep editing" tone="quiet" disabled={blocked} onPress={onBack} />
+  </>;
+
   return <>
-    <Button title="Back to household" tone="quiet" disabled={busy} onPress={onClose} />
-    <View style={styles.header}><Text accessibilityRole="header" style={styles.title}>{card ? 'Make it yours.' : 'A card for your home.'}</Text><Body>Choose what you want to report. Creating a card does not record an activity.</Body></View>
-    {!card ? <Panel>
-      <Heading>Start with a familiar activity</Heading>
-      <View style={styles.row}>{presets.map(item => <Button key={item.preset} title={item.label} disabled={busy} selected={preset === item.preset}
-        tone={preset === item.preset ? 'primary' : 'quiet'} onPress={() => applyProposal({ name: item.name, kind: item.kind, preset: item.preset, actionLabel: item.actionLabel, freshnessHours: null })} />)}</View>
-    </Panel> : null}
-    {!card ? <Panel>
-      <Heading>Need a starting point?</Heading>
-      <Body>Describe an activity for a local template suggestion. You choose whether to use it.</Body>
-      <Field label="Activity to track" value={description} onChangeText={setDescription} maxLength={160} editable={!busy} placeholder="For example, watering balcony plants" />
-      <Button title="Suggest a card" tone="secondary" disabled={busy || !description.trim()} onPress={() => { setProposals(suggestTemplates(description)); }} />
-      {proposals !== null && proposals.length === 0 ? <Caption>No supported template fits. Use a custom event or last-done card below.</Caption> : null}
-      {proposals?.map((proposal, index) => <View key={`${proposal.preset}-${index}`} style={styles.stack}>
-        <View style={styles.divider} /><Tag text="Suggestion — review before using" />
-        <Heading>{proposal.name}</Heading><Body>{proposal.kind === 'last_done' ? 'Last-done report' : proposal.kind === 'laundry' ? 'Laundry lifecycle' : 'Event report'} · {proposal.actionLabel}</Body>
-        <Button title={`Use ${proposal.name} as a starting point`} tone="secondary" disabled={busy} onPress={() => applyProposal(proposal)} />
-      </View>)}
-    </Panel> : null}
-    <Panel>
-      <Heading>Card details</Heading>
-      <Field label="Card name" value={name} onChangeText={setName} maxLength={80} editable={!busy} placeholder="For example, Balcony plants" />
-      {preset === 'custom' && !card ? <>
-        <Text style={styles.label}>What does this card record?</Text>
-        <Button title="Event — each occurrence matters" tone={kind === 'event' ? 'primary' : 'quiet'} selected={kind === 'event'} disabled={busy} onPress={() => setKind('event')} />
-        <Button title="Last done — when it was last reported" tone={kind === 'last_done' ? 'primary' : 'quiet'} selected={kind === 'last_done'} disabled={busy} onPress={() => setKind('last_done')} />
-      </> : <Tag text={kind === 'laundry' ? 'Laundry lifecycle' : kind === 'last_done' ? 'Last-done reports' : 'Event reports'} />}
-      {kind !== 'laundry' ? <Field label="Report button label" value={actionLabel} onChangeText={setActionLabel} maxLength={40} editable={!busy} placeholder="Report watered" hint="A tap will record an explicit report with your name and the current time." /> : <Body>Each cycle has three reports: started, cycle finished, and removed. Time passing never moves it forward.</Body>}
-      <Field label="Mark reports as old after (hours)" value={hours} onChangeText={setHours} keyboardType="number-pad" maxLength={4} editable={!busy}
-        placeholder="Optional, for example 72" hint="Your chosen interval only labels an old report. It does not send reminders or record activity." />
-      {validation ? <Text accessibilityRole="alert" style={styles.errorText}>{validation}</Text> : null}
-      <Button title={busy ? 'Saving…' : card ? 'Save card changes' : 'Confirm and create card'} disabled={busy} onPress={() => { void save(); }} />
-      <Caption>Changes stay visibly pending until they are accepted by the household.</Caption>
-    </Panel>
+    <Button title={editing ? 'Back to card history' : 'Back to preview'} tone="quiet" disabled={blocked} onPress={onBack} />
+    <Text accessibilityRole="header" style={styles.title}>{editing ? 'Edit card details' : 'Set up your card'}</Text>
+    <Field label="Card name" value={draft.name} onChangeText={value => setField('name', value)} inputRef={nameRef}
+      maxLength={80} editable={!blocked} placeholder="For example, Balcony plants" hint="Up to 80 characters."
+      error={validation?.field === 'name' ? validation.message : undefined} />
+    {draft.kind !== 'laundry' ? <Field label="Report button label" value={draft.actionLabel}
+      onChangeText={value => setField('actionLabel', value)} inputRef={actionRef} maxLength={40} editable={!blocked}
+      hint="What a deliberate tap will record. Up to 40 characters."
+      error={validation?.field === 'actionLabel' ? validation.message : undefined} /> : null}
+    <Field label="Older report interval · optional" value={draft.hours} onChangeText={value => setField('hours', value)} inputRef={hoursRef}
+      keyboardType="number-pad" maxLength={4} editable={!blocked} placeholder="Leave blank, or enter hours"
+      hint="Blank, or 1–8,760 whole hours. Adds context to older reports; it does not create reminders."
+      error={validation?.field === 'hours' ? validation.message : undefined} />
+    <View style={editor.note}>
+      <Body>{draft.kind === 'laundry' ? 'Three explicit laundry reports.' : draft.kind === 'event' ? 'Each intentional report is kept separately.' : 'The latest accepted report appears on the board.'}</Body>
+      {editing ? <Caption>Card type and preset stay unchanged. Earlier reports keep their captured wording.</Caption> : null}
+    </View>
+    <Button title="Review card" disabled={blocked} onPress={review} />
+    <Button title="Cancel" tone="quiet" disabled={blocked} onPress={onCancel} />
   </>;
 }
+
+function ReviewValue({ label, value }: { label: string; value: string }) {
+  return <View style={editor.reviewRow}><Caption>{label}</Caption><Text style={styles.body}>{value}</Text></View>;
+}
+
+const editor = StyleSheet.create({
+  art: { minHeight: 180, backgroundColor: colors.primarySoft, borderRadius: 16, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  example: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
+  sequence: { gap: 10 },
+  review: { gap: 18 },
+  reviewRow: { gap: 5, minWidth: 0 },
+  note: { backgroundColor: colors.primarySoft, borderRadius: 12, padding: 14, gap: 8 },
+});
