@@ -332,3 +332,83 @@ test('revocation cleanup storage failure rolls back and reports error without cl
     failCleanup = false;
   } finally { await db.close(); }
 });
+
+test('an already revoked household reports once and stays quiet on later sync triggers', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot());
+    const statuses: SyncStatus[] = [];
+    let pulls = 0;
+    const remote: SyncRemote = {
+      pull: async () => { pulls++; throw new SyncError('revoked', 'Membership removed'); },
+      apply: async () => { throw new Error('Must not upload after revocation.'); },
+    };
+    const sync = new SyncCoordinator(store, remote, { onStatus: status => statuses.push(status) });
+    await sync.sync();
+    assert.deepEqual(statuses, ['syncing', 'revoked']);
+    await sync.sync(); await sync.sync(); await sync.sync();
+    assert.deepEqual(statuses, ['syncing', 'revoked'], 'timer, foreground and network triggers must not re-raise the ended-access error');
+    assert.equal(pulls, 1);
+
+    const relaunched: SyncStatus[] = [];
+    const next = new SyncCoordinator(store, remote, { onStatus: status => relaunched.push(status) });
+    await next.sync(); await next.sync();
+    assert.deepEqual(relaunched, ['revoked'], 'a new app run learns the stored state once, without claiming to sync');
+    assert.equal(pulls, 1);
+  } finally { await db.close(); }
+});
+
+test('a server failure mid-queue still reconciles the operations accepted before it', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.enqueue(operation('first'));
+    await store.enqueue(operation('second'));
+    await store.enqueue(operation('third'));
+    const attempts: string[] = [];
+    let accepted = false;
+    const statuses: [SyncStatus, string?][] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => accepted ? snapshot(2, [activity({ operationId: 'first' })]) : snapshot(),
+      apply: async op => {
+        attempts.push(op.id);
+        if (op.id !== 'first') throw new SyncError('server', 'Household service is unavailable.');
+        accepted = true;
+        return { operationId: op.id, status: 'accepted', revision: 2, reason: null };
+      },
+    }, { onStatus: (status, detail) => statuses.push([status, detail]) });
+    await sync.sync();
+    assert.deepEqual(attempts, ['first', 'second'], 'operations after the failure are not attempted out of order');
+    assert.deepEqual(statuses.at(-1), ['error', 'Household service is unavailable.']);
+    let state = await store.read();
+    assert.deepEqual(state.outbox.map(entry => [entry.operation.id, entry.status]), [['second', 'pending'], ['third', 'pending']]);
+    assert.equal(state.snapshot?.cursor, 2);
+    await sync.sync();
+    assert.deepEqual(attempts, ['first', 'second', 'second'], 'the accepted operation is not sent again');
+    state = await store.read();
+    assert.equal(state.outbox.length, 2);
+  } finally { await db.close(); }
+});
+
+test('a server response older than the saved copy ends in a visible error, never a stuck syncing state', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot(4));
+    await store.enqueue(operation());
+    let uploads = 0;
+    const statuses: [SyncStatus, string?][] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => snapshot(3),
+      apply: async op => { uploads++; return { operationId: op.id, status: 'accepted', revision: 4, reason: null }; },
+    }, { onStatus: (status, detail) => statuses.push([status, detail]) });
+    await sync.sync();
+    assert.equal(statuses.at(-1)?.[0], 'error');
+    assert.match(statuses.at(-1)?.[1] ?? '', /older than the copy saved on this phone/);
+    assert.equal(uploads, 0, 'nothing is uploaded against a regressed server state');
+    const state = await store.read();
+    assert.equal(state.snapshot?.cursor, 4);
+    assert.equal(state.outbox[0]?.status, 'pending');
+  } finally { await db.close(); }
+});

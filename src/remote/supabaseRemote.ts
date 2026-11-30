@@ -2,12 +2,39 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Operation, OperationResult, Snapshot } from '../domain/types';
 import { SyncError } from '../sync/coordinator';
 
+const unreachable = 'The household service could not be reached. Check your connection and try again.';
+
+/**
+ * The household service raises 22023 and 42501 with wording written for people. Everything else,
+ * including Postgres' own permission text under 42501, is infrastructure detail.
+ */
+function writtenForPeople(error: { message: string; code?: string }): boolean {
+  return (error.code === '22023' || error.code === '42501') && error.message.trim().length > 0
+    && !/^permission denied|row-level security/i.test(error.message);
+}
+
+/** The single classifier for household service failures: a kind to act on and a message to show. */
 export function remoteError(error: { message: string; code?: string; status?: number }): SyncError {
   const kind = error.code === 'PGRST301' || error.code === 'PGRST303' || error.status === 401 ? 'unauthorized'
     : error.code === '42501' ? 'revoked'
     : error.status === 0 || (error.status === undefined && !error.code) ? 'network'
     : 'server';
-  return new SyncError(kind, error.message);
+  const message = kind === 'unauthorized' ? 'Your session has expired. Sign in again to reconnect.'
+    : kind === 'network' ? unreachable
+    : writtenForPeople(error) ? error.message
+    : kind === 'revoked' ? 'You no longer have access to do that.'
+    : 'The household service could not complete that. Please try again.';
+  return new SyncError(kind, message);
+}
+
+/** Sign-in provider failures, explained without the provider's wording. */
+export function authError(error: { message: string; code?: string; status?: number; name?: string }): Error {
+  const client = error.status !== undefined && error.status >= 400 && error.status < 500;
+  return new Error(error.status === 429 || /rate_limit/.test(error.code ?? '') ? 'Too many attempts. Wait a minute, then try again.'
+    : error.name === 'AuthRetryableFetchError' || error.status === 0 || (error.status === undefined && !error.code) ? unreachable
+    : error.code === 'otp_expired' || (client && /token|otp/i.test(error.message)) ? 'That code is invalid or has expired. Request a new code and try again.'
+    : error.code === 'email_address_invalid' || error.code === 'validation_failed' ? 'Enter a valid email address.'
+    : 'Sign-in could not be completed. Please try again.');
 }
 
 export function createRemote(client: SupabaseClient) {

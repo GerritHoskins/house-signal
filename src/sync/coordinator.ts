@@ -24,6 +24,8 @@ export class SyncCoordinator {
   private flight: Promise<void> | null = null;
   private requestedAgain = false;
   private stopped = false;
+  /** Ended access is reported once per coordinator; later triggers must not re-raise it. */
+  private revokedReported = false;
   constructor(private store: LocalStore, private remote: SyncRemote, private callbacks: SyncCallbacks = {}) {}
 
   sync(): Promise<void> {
@@ -34,6 +36,18 @@ export class SyncCoordinator {
   }
 
   stop(): void { this.stopped = true; this.requestedAgain = false; }
+
+  /**
+   * Returns false when this run was retired and must end silently. The store also refuses a
+   * snapshot older than its own; while the run is still current that is a regressed server
+   * state, which must surface as an error instead of leaving the status at syncing.
+   */
+  private async save(snapshot: Snapshot, results: readonly OperationResult[], token: ReturnType<LocalStore['captureToken']>, active: () => Promise<boolean>): Promise<boolean> {
+    if (!await active()) return false;
+    if (await this.store.applySnapshot(snapshot, results, token, () => !this.stopped)) return true;
+    if (await active()) throw new Error('The household service returned data older than the copy saved on this phone. Try syncing again.');
+    return false;
+  }
 
   private async run(): Promise<void> {
     do {
@@ -46,26 +60,45 @@ export class SyncCoordinator {
       };
       try {
         if (!await active()) return;
-        this.callbacks.onStatus?.('syncing');
         const local = await this.store.read();
-        if (local.accessRevoked) { this.callbacks.onStatus?.('revoked'); return; }
+        if (local.accessRevoked) {
+          if (!this.revokedReported) { this.revokedReported = true; this.callbacks.onStatus?.('revoked'); }
+          return;
+        }
+        this.callbacks.onStatus?.('syncing');
         const before = await this.remote.pull(this.store.scope.householdId, local.snapshot?.cursor ?? 0);
-        if (!await active() || !await this.store.applySnapshot(before, [], token, () => !this.stopped)) return;
+        if (!await this.save(before, [], token, active)) return;
         await this.callbacks.onChange?.();
         const queued = (await this.store.read()).outbox.filter(entry => entry.status === 'pending');
         const results: OperationResult[] = [];
+        let failure: { error: unknown } | null = null;
         for (const entry of queued) {
           if (!await active()) return;
-          const result = await this.remote.apply(entry.operation);
-          if (result.operationId !== entry.operation.id) throw new Error('The server acknowledged a different operation.');
-          results.push(result);
+          try {
+            const result = await this.remote.apply(entry.operation);
+            if (result.operationId !== entry.operation.id) throw new Error('The server acknowledged a different operation.');
+            results.push(result);
+          } catch (error) {
+            // Stop at the first failure so later operations keep their order.
+            failure = { error };
+            break;
+          }
         }
         if (!await active()) return;
-        if (results.length) {
-          const after = await this.remote.pull(this.store.scope.householdId, before.cursor);
-          if (!await active() || !await this.store.applySnapshot(after, results, token, () => !this.stopped)) return;
-          await this.callbacks.onChange?.();
+        // Earlier acknowledgements are still valid after a later upload fails. Reconcile them
+        // unless the failure means the next pull cannot succeed or must not be attempted.
+        const reconcile = results.length > 0 && !(failure && failure.error instanceof SyncError && failure.error.kind !== 'server');
+        if (reconcile) {
+          try {
+            const after = await this.remote.pull(this.store.scope.householdId, before.cursor);
+            if (!await this.save(after, results, token, active)) return;
+            await this.callbacks.onChange?.();
+          } catch (error) {
+            // Report the upload failure that came first; the retained operations retry idempotently.
+            if (!failure) throw error;
+          }
         }
+        if (failure) throw failure.error;
         this.callbacks.onStatus?.('idle');
       } catch (error) {
         try {
@@ -74,6 +107,7 @@ export class SyncCoordinator {
           if (error instanceof SyncError && error.kind === 'revoked') {
             await this.store.markRevoked(message, token, () => !this.stopped);
             if (this.stopped) return;
+            this.revokedReported = true;
             this.callbacks.onStatus?.('revoked', message);
             await this.callbacks.onChange?.();
             return;
