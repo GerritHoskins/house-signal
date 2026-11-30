@@ -1,0 +1,363 @@
+# Task list: HouseSignal audit remediation
+
+Plan and findings: [plan.md](plan.md). Finding IDs (C1, S1, P1, U1 …) refer to the tables there.
+
+Standard verification for every task: `npm run check` (typecheck + unit tests). Tasks that add a migration also need the CI `database` job green (`supabase/tests/backend.sql`, `supabase/tests/concurrency.mjs`).
+
+Before starting: commit or stash the current uncommitted store-preparation changes.
+
+---
+
+## Phase 1: Correctness
+
+### - [x] Task 1: Block reporting while a card edit is pending (C1)
+**Description:** Disable the report button for any card that has a pending `card.upsert` in the outbox, as already done for pending laundry, so a queued report can no longer be rejected for a stale revision.
+**Acceptance criteria:**
+- [x] Report is disabled, with an explanation, while an edit for that card is pending
+- [x] Report re-enables once the edit is accepted or rejected
+**Verification:** new case in `tests/ui-presentation.test.ts` or `tests/ui-components.test.ts`; `npm run check`
+**Dependencies:** None
+**Files:** `src/ui/Dashboard.tsx`, `src/ui/format.ts`, one UI test
+**Scope:** S
+
+### - [ ] Task 2: Raise the revoked error only once (C2)
+**Description:** Check `accessRevoked` before emitting `syncing`, and set the "Household access ended" error only on the transition into revoked, so a dismissed banner stays dismissed.
+**Acceptance criteria:**
+- [ ] Repeated sync triggers after revocation emit no `syncing` status and no new error
+- [ ] The first revocation still shows the error once
+**Verification:** new case in `tests/sync.test.ts`; `npm run check`
+**Dependencies:** None
+**Files:** `src/sync/coordinator.ts`, `App.tsx`, `tests/sync.test.ts`
+**Scope:** S
+
+### - [ ] Task 3: Keep upload results when the queue fails mid-way (C3)
+**Description:** Apply the results collected so far when an upload throws, so accepted operations leave the outbox instead of being re-sent every cycle.
+**Acceptance criteria:**
+- [ ] With three queued operations and a failure on the second, the first is reconciled and not re-sent
+- [ ] The failing and later operations remain pending
+**Verification:** new multi-operation failure case in `tests/sync.test.ts`; `npm run check`
+**Dependencies:** None
+**Files:** `src/sync/coordinator.ts`, `tests/sync.test.ts`
+**Scope:** S
+
+### - [ ] Task 4: Close silent sync-status exits (C4)
+**Description:** Make `applySnapshot` distinguish "fenced" from "stale cursor", report the stale case as an error, and reset status to idle when the account scope changes.
+**Acceptance criteria:**
+- [ ] A stale cursor ends in an error status, never a stuck `syncing`
+- [ ] Switching account resets status so sign-in controls are not disabled by a leftover `offline`
+**Verification:** new cases in `tests/sync.test.ts` and `tests/storage.test.ts`; `npm run check`
+**Dependencies:** Task 2
+**Files:** `src/storage/localStore.ts`, `src/sync/coordinator.ts`, `App.tsx`, tests
+**Scope:** M
+
+### - [ ] Task 5: One error classifier with product copy (C5, U4)
+**Description:** Route invite, export, remove, delete and `hs_current_household` calls through `remoteError`, and map error categories to calm product copy with a generic fallback so raw backend text never reaches the screen.
+**Acceptance criteria:**
+- [ ] An expired session on any direct RPC sets the re-authentication state
+- [ ] No PostgREST, Supabase or fetch message is shown verbatim
+- [ ] Transport failures and session failures show different copy
+**Verification:** new cases in `tests/remote.test.ts`; `npm run check`
+**Dependencies:** None
+**Files:** `src/remote/supabaseRemote.ts`, `App.tsx`, `src/ui/AccessScreens.tsx`, `tests/remote.test.ts`
+**Scope:** M
+
+### Checkpoint: Correctness
+- [ ] `npm run check` passes
+- [ ] Manual: offline edit then report; revoke access then dismiss the banner
+- [ ] Review with the owner before phase 2
+
+---
+
+## Phase 2: Security hardening
+
+### - [ ] Task 6: Bound authenticated writes (S1)
+**Description:** In a new migration, reject operations whose payload exceeds a small size limit, cap cards and activities per household, throttle operations per actor, and prune old receipts.
+**Acceptance criteria:**
+- [ ] An oversized operation is rejected without storing its payload
+- [ ] Exceeding the card cap or the per-actor rate returns a clear rejection reason
+- [ ] Receipts older than the chosen retention are removed
+**Verification:** new assertions in `supabase/tests/backend.sql`; CI `database` job
+**Dependencies:** Retention decision (open question)
+**Files:** new `supabase/migrations/*.sql`, `supabase/tests/backend.sql`, `docs/CONTRACT.md`
+**Scope:** M
+
+### - [ ] Task 7: Scope the card upsert conflict to its household (S4)
+**Description:** Add a household predicate to the `on conflict (id) do update` clause and raise when no row is affected.
+**Acceptance criteria:**
+- [ ] An upsert using another household's card ID changes nothing and is rejected
+- [ ] The rejection does not reveal whether the ID exists elsewhere
+**Verification:** new assertion in `supabase/tests/backend.sql`; CI `database` job
+**Dependencies:** Task 6 (migration order)
+**Files:** new `supabase/migrations/*.sql`, `supabase/tests/backend.sql`
+**Scope:** S
+
+### - [ ] Task 8: Harden email-code sign-in settings (S2)
+**Description:** Lengthen the code, shorten its lifetime, and add explicit rate limits and a session timebox in `supabase/config.toml`; then apply the same settings to the hosted project by hand and record them.
+**Acceptance criteria:**
+- [ ] `config.toml` sets code length, expiry, `[auth.rate_limit]` and session limits
+- [ ] The code-entry UI accepts the new code length
+- [ ] Hosted settings are recorded in `docs/VERIFICATION.md`
+**Verification:** `tests/auth.test.ts`; `npm run check`; owner confirms hosted dashboard values
+**Dependencies:** Owner access to the hosted project
+**Files:** `supabase/config.toml`, `src/ui/AccessScreens.tsx`, `docs/VERIFICATION.md`
+**Scope:** S
+
+### - [ ] Task 9: Tighten account deletion (S5)
+**Description:** Require a recent sign-in before deletion, purge `private.deleting_accounts` markers after the token lifetime, and add a `deno.lock` for the edge function.
+**Acceptance criteria:**
+- [ ] A token older than the chosen window is refused with a re-authentication prompt
+- [ ] Deletion markers do not outlive the token lifetime
+- [ ] The function's dependency is integrity-locked
+**Verification:** `tests/account-deletion.test.ts`; `supabase/tests/backend.sql`; `npm run check`
+**Dependencies:** Friction decision (open question)
+**Files:** `supabase/functions/delete-account/handler.ts`, new migration, `deno.lock`, `tests/account-deletion.test.ts`
+**Scope:** M
+
+### - [ ] Task 10: Scrub local data properly (S6)
+**Description:** Checkpoint and truncate the WAL after clearing local data, exclude the database from iOS backup, and delete stale export files at launch.
+**Acceptance criteria:**
+- [ ] Sign-out runs a truncating WAL checkpoint after the wipe
+- [ ] Leftover `house-signal-export-*` files are removed on launch
+- [ ] iOS backup exclusion is set and confirmed on a device
+**Verification:** `tests/sign-out.test.ts`, `tests/storage.test.ts`; `npm run check`; device check for backup flag
+**Dependencies:** None
+**Files:** `src/storage/expoDatabase.ts`, `src/auth/signOut.ts`, `App.tsx`, tests
+**Scope:** M
+
+### - [ ] Task 11: Complete the privacy declarations (S7)
+**Description:** Add the Name data type to the iOS privacy manifest and document what is retained after a member leaves.
+**Acceptance criteria:**
+- [ ] `NSPrivacyCollectedDataTypes` includes Name
+- [ ] Retention of receipts and of a departed member's history is written down
+**Verification:** `npm run check`; `npx expo config --type prebuild` shows the entry
+**Dependencies:** Retention decision (open question)
+**Files:** `app.config.ts`, `README.md`
+**Scope:** XS
+
+### - [ ] Task 12: Add dependency and secret checks to CI (S8)
+**Description:** Apply the non-breaking fix for the four moderate `glob`/`minimatch` advisories, add an `npm audit` step and a secret scan to the workflow, and pin the Postgres image by digest.
+**Acceptance criteria:**
+- [ ] `npm audit` reports no moderate or higher findings, or each remaining one has a written deferral
+- [ ] CI fails on a new high or critical advisory and on a committed secret
+- [ ] Postgres service image is pinned by digest
+**Verification:** `npm audit`; `npm run check`; CI run green
+**Dependencies:** None
+**Files:** `package-lock.json`, `.github/workflows/verify.yml`
+**Scope:** S
+
+### - [ ] Task 13: Replace debug-signed Android installs (S3)
+**Description:** Owner task: complete the owner-key replacement described in `docs/DELIVERY.md` so no phone runs a build signed with the public Expo debug certificate.
+**Acceptance criteria:**
+- [ ] Every Android install is signed with the owner key
+- [ ] The result is recorded in `docs/VERIFICATION.md`
+**Verification:** `scripts/delivery/android.ps1` certificate check passes on the installed build
+**Dependencies:** Owner keystore; move to the front if the app is already in household use
+**Files:** `docs/VERIFICATION.md`
+**Scope:** XS (manual)
+
+### Checkpoint: Security
+- [ ] `npm run check` and the CI `database` job pass
+- [ ] `npm audit` clean or deferrals documented
+- [ ] Hosted auth settings confirmed by the owner
+
+---
+
+## Phase 3: Performance
+
+### - [ ] Task 14: Let the server answer "unchanged" (P1, P5)
+**Description:** In a new migration, make `hs_snapshot` return a small unchanged result when `p_cursor` equals the household revision, and take a shared lock instead of `FOR UPDATE` on the read path.
+**Acceptance criteria:**
+- [ ] A call with the current cursor returns no cards or activities
+- [ ] A call with an older cursor still returns a full, correct snapshot
+- [ ] Concurrent reads do not block a partner's write
+**Verification:** `supabase/tests/backend.sql`, `supabase/tests/concurrency.mjs`; CI `database` job
+**Dependencies:** Tasks 6, 7 (migration order)
+**Files:** new `supabase/migrations/*.sql`, `supabase/tests/backend.sql`, `docs/CONTRACT.md`
+**Scope:** M
+
+### - [ ] Task 15: Skip local work when nothing changed (P1)
+**Description:** Teach the remote, store and coordinator to handle the unchanged result: no blob rewrite, no `onChange`, and read the outbox without parsing the snapshot.
+**Acceptance criteria:**
+- [ ] An idle sync performs no snapshot write and fires no `onChange`
+- [ ] A full snapshot from an older server is still applied correctly
+**Verification:** `tests/sync.test.ts`, `tests/storage.test.ts`, `tests/remote.test.ts`; `npm run check`
+**Dependencies:** Task 14
+**Files:** `src/remote/supabaseRemote.ts`, `src/storage/localStore.ts`, `src/sync/coordinator.ts`, tests
+**Scope:** M
+
+### - [ ] Task 16: Ignore the app's own Realtime echo (P2)
+**Description:** Skip the Realtime-triggered sync when the local cursor is already at or past the event's revision.
+**Acceptance criteria:**
+- [ ] One report tap produces at most two snapshot calls
+- [ ] A partner's change still triggers a sync
+**Verification:** `tests/sync.test.ts`; count `hs_snapshot` calls per tap with a fetch wrapper [measure]
+**Dependencies:** Task 15
+**Files:** `App.tsx`, `src/sync/coordinator.ts`, `tests/sync.test.ts`
+**Scope:** S
+
+### - [ ] Task 17: Make dashboard render cost independent of history size (P3)
+**Description:** Build a per-card index of activities once per snapshot, memoize the dashboard, and stop rendering Home while another tab is active.
+**Acceptance criteria:**
+- [ ] Per-card state comes from one pass over activities per snapshot
+- [ ] Typing in the editor does not re-render the dashboard
+- [ ] Displayed card state is unchanged
+**Verification:** `tests/ui-presentation.test.ts`; `npm run check`; React Profiler with 10 cards and 5k activities [measure]
+**Dependencies:** None
+**Files:** `src/ui/Dashboard.tsx`, `src/ui/format.ts`, `src/ui/HouseSignalView.tsx`
+**Scope:** M
+
+### - [ ] Task 18: Cut SecureStore calls at startup (P4)
+**Description:** Skip writes when the stored value is unchanged, move the household-key write after first paint, and cache the assembled session in memory.
+**Acceptance criteria:**
+- [ ] A relaunch with no changes performs no SecureStore writes before first content
+- [ ] Journal recovery behavior is unchanged
+**Verification:** `tests/auth.test.ts`; `npm run check`; time to first content on a low-end Android device [measure]
+**Dependencies:** None
+**Files:** `src/auth/secureStorage.ts`, `App.tsx`, `tests/auth.test.ts`
+**Scope:** S
+
+### Checkpoint: Performance
+- [ ] `npm run check` and the CI `database` job pass
+- [ ] Before and after numbers recorded for tasks 16, 17 and 18
+
+---
+
+## Phase 4: UX and accessibility
+
+### - [ ] Task 19: Show feedback where the user is looking (U1, U8)
+**Description:** Pin the error and notice banner outside the scroll content, or render errors beside the triggering control, and suppress repeats of the same sync error after dismissal.
+**Acceptance criteria:**
+- [ ] A failed action far down the page shows visible feedback without scrolling
+- [ ] Showing or dismissing feedback does not move the report buttons
+- [ ] A dismissed sync error does not return while the cause is unchanged
+**Verification:** `tests/ui-components.test.ts`; `npm run check`; device check on a long board
+**Dependencies:** Tasks 2, 5
+**Files:** `src/ui/HouseSignalView.tsx`, `src/ui/components.tsx`, `App.tsx`
+**Scope:** M
+
+### - [ ] Task 20: Move screen-reader focus on navigation (U2, U6)
+**Description:** Focus the new screen's header on each route change, restore focus on return, add `onAccessibilityEscape`, and handle Android back on the code-entry step.
+**Acceptance criteria:**
+- [ ] Opening history or the editor focuses its title
+- [ ] The VoiceOver escape gesture goes back or closes the dialog
+- [ ] Android back from the code-entry step returns to email entry
+**Verification:** `tests/ui-navigation.test.ts`; `npm run check`; VoiceOver and TalkBack pass [device]
+**Dependencies:** None
+**Files:** `src/ui/HouseSignalView.tsx`, `src/ui/AccessScreens.tsx`, `src/ui/components.tsx`, `src/ui/navigation.ts`
+**Scope:** M
+
+### - [ ] Task 21: Make status announcements reliable on Android (U7)
+**Description:** Keep live-region containers mounted and change their text, or announce explicitly on Android, and announce Explore template results.
+**Acceptance criteria:**
+- [ ] Field errors, dialog errors and the invitation result are announced by TalkBack
+- [ ] Explore search results are announced on both platforms
+**Verification:** `npm run check`; TalkBack and VoiceOver pass [device]
+**Dependencies:** Task 19
+**Files:** `src/ui/components.tsx`, `src/ui/HouseholdSettings.tsx`, `src/ui/Explore.tsx`
+**Scope:** S
+
+### - [ ] Task 22: Keep tab labels whole at large text (U3)
+**Description:** Raise the stacked-navigation threshold and give tab text a line height so "Household" never breaks mid-word.
+**Acceptance criteria:**
+- [ ] No tab label breaks mid-word from 1.0× to the largest accessibility size on a 390 pt screen
+**Verification:** `tests/ui-components.test.ts`; `npm run check`; device check at 1.4×, 1.6×, 2.0× [device]
+**Dependencies:** None
+**Files:** `src/ui/HouseSignalView.tsx`, `src/ui/components.tsx`
+**Scope:** S
+
+### - [ ] Task 23: Make card history discoverable (U5)
+**Description:** Add a visible "History" label to the card's history control, or make the card heading row open history.
+**Acceptance criteria:**
+- [ ] The route to history and editing has visible text
+- [ ] Touch target stays at least 48 pt
+**Verification:** `tests/ui-components.test.ts`; `npm run check`
+**Dependencies:** Task 17
+**Files:** `src/ui/Dashboard.tsx`
+**Scope:** S
+
+### - [ ] Task 24: Finish the keyboard flow (U9)
+**Description:** Chain fields with next and submit keys in setup, card editor and Explore, set `keyboardDismissMode` on scroll views, add name autofill props, and stop `Field` reading its label and hint twice.
+**Acceptance criteria:**
+- [ ] Each form can be completed and submitted from the keyboard
+- [ ] A screen reader reads each field's label and hint once
+**Verification:** `tests/ui-editor.test.ts`; `npm run check`; device check [device]
+**Dependencies:** None
+**Files:** `src/ui/AccessScreens.tsx`, `src/ui/CardEditor.tsx`, `src/ui/Explore.tsx`, `src/ui/components.tsx`
+**Scope:** M
+
+### - [ ] Task 25: Design-token and platform polish pass (U10, U11)
+**Description:** Add spacing, radius and type tokens matching `DESIGN.md`, bring off-spec panels onto them, unify the avatar, add Android ripple and refresh colors, fix the modal status bar, add a copy button for the invitation code, remove the duplicate "Check your email", and group presets apart from custom card types in Explore.
+**Acceptance criteria:**
+- [ ] Panels use shared tokens; no hard-coded color outside the theme
+- [ ] One avatar component; `localSoft` used only for local-only state
+- [ ] Listed platform and copy items are fixed
+**Verification:** `npm run check`; visual pass on iOS and Android [device]
+**Dependencies:** Tasks 19–24
+**Files:** `src/ui/components.tsx`, `src/ui/Dashboard.tsx`, `src/ui/HouseholdSettings.tsx`, `src/ui/AccessScreens.tsx`, `src/ui/Explore.tsx`
+**Scope:** M (split by screen if it grows)
+
+### Checkpoint: UX and accessibility
+- [ ] `npm run check` passes
+- [ ] iOS and Android device pass with VoiceOver, TalkBack and large text
+- [ ] Review with the owner before phase 5
+
+---
+
+## Phase 5: Structure and tests
+
+### - [ ] Task 26: Use one copy of each domain rule (C7)
+**Description:** Make the UI call `canCorrect` and `orderHistory` from `src/domain/rules.ts`, merge the two template catalogs, and list unused code for removal.
+**Acceptance criteria:**
+- [ ] No rule is implemented in both `src/domain` and `src/ui`
+- [ ] One template catalog
+- [ ] Dead-code list reviewed by the owner before anything is deleted
+**Verification:** `tests/domain.test.ts`, `tests/ui-presentation.test.ts`; `npm run check`
+**Dependencies:** Task 17
+**Files:** `src/ui/CardHistory.tsx`, `src/ui/format.ts`, `src/ui/editorState.ts`, `src/domain/templates.ts`, `src/domain/rules.ts`
+**Scope:** M
+
+### - [ ] Task 27: Parse instead of cast at boundaries (C10)
+**Description:** Replace `as Snapshot`, `as Operation` and `data as T` casts with validating parsers at the network and SQLite boundaries.
+**Acceptance criteria:**
+- [ ] A malformed snapshot or stored row produces a handled error, not a later crash
+- [ ] No unchecked cast remains on remote or stored data
+**Verification:** new cases in `tests/remote.test.ts`, `tests/storage.test.ts`; `npm run check`
+**Dependencies:** Task 15
+**Files:** `src/remote/supabaseRemote.ts`, `src/storage/localStore.ts`, `App.tsx`, tests
+**Scope:** M
+
+### - [ ] Task 28: Extract session orchestration from `App.tsx` (C8)
+**Description:** Move auth bootstrap, epoch fencing, and store and coordinator lifecycle into a `useHouseholdSession` hook with an action factory, with no behavior change.
+**Acceptance criteria:**
+- [ ] `App.tsx` only composes the hook and the view
+- [ ] No line in the new module exceeds a readable width; no file exceeds 500 lines
+- [ ] Existing tests pass unchanged
+**Verification:** `npm run check`; smoke run on a device
+**Dependencies:** Tasks 1–5, 16, 18, 19
+**Files:** `App.tsx`, new `src/session/useHouseholdSession.ts`, new `src/session/actions.ts`
+**Scope:** M
+
+### - [ ] Task 29: Test the session orchestration (C8, C9)
+**Description:** Add tests for `attachHousehold`, the user-switch wipe, `forgetHousehold`, and the choice of `expectedRevision` and `cycleId`.
+**Acceptance criteria:**
+- [ ] Each listed flow has a test, including a stale-epoch case
+- [ ] Inverting a fencing condition makes a test fail
+**Verification:** `npm run check`; one manual mutation check
+**Dependencies:** Task 28
+**Files:** new `tests/session.test.ts`, `tests/ui-harness.ts`
+**Scope:** M
+
+### - [ ] Task 30: Fill the remaining test gaps (C9)
+**Description:** Add coordinator cases (revoked thrown from `apply`, mismatched acknowledgement ID), remote invalid-response branches, and domain boundary tests (80/40/8760, invalid UUID, −60 s skew, exact freshness threshold); retarget the `store.clear()` test at `clearAllLocalData`.
+**Acceptance criteria:**
+- [ ] Each listed case has a test
+- [ ] No test exercises a path production never calls
+**Verification:** `npm run check`
+**Dependencies:** Tasks 3, 4
+**Files:** `tests/sync.test.ts`, `tests/remote.test.ts`, `tests/domain.test.ts`
+**Scope:** M
+
+### Checkpoint: Complete
+- [ ] `npm run check` and the CI `database` job pass
+- [ ] All acceptance criteria met
+- [ ] `docs/VERIFICATION.md` updated with what was and was not verified on device
