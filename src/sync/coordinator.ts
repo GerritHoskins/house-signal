@@ -59,18 +59,34 @@ export class SyncCoordinator {
         await this.callbacks.onChange?.();
         const queued = (await this.store.read()).outbox.filter(entry => entry.status === 'pending');
         const results: OperationResult[] = [];
+        let failure: { error: unknown } | null = null;
         for (const entry of queued) {
           if (!await active()) return;
-          const result = await this.remote.apply(entry.operation);
-          if (result.operationId !== entry.operation.id) throw new Error('The server acknowledged a different operation.');
-          results.push(result);
+          try {
+            const result = await this.remote.apply(entry.operation);
+            if (result.operationId !== entry.operation.id) throw new Error('The server acknowledged a different operation.');
+            results.push(result);
+          } catch (error) {
+            // Stop at the first failure so later operations keep their order.
+            failure = { error };
+            break;
+          }
         }
         if (!await active()) return;
-        if (results.length) {
-          const after = await this.remote.pull(this.store.scope.householdId, before.cursor);
-          if (!await active() || !await this.store.applySnapshot(after, results, token, () => !this.stopped)) return;
-          await this.callbacks.onChange?.();
+        // Earlier acknowledgements are still valid after a later upload fails. Reconcile them
+        // unless the failure means the next pull cannot succeed or must not be attempted.
+        const reconcile = results.length > 0 && !(failure && failure.error instanceof SyncError && failure.error.kind !== 'server');
+        if (reconcile) {
+          try {
+            const after = await this.remote.pull(this.store.scope.householdId, before.cursor);
+            if (!await active() || !await this.store.applySnapshot(after, results, token, () => !this.stopped)) return;
+            await this.callbacks.onChange?.();
+          } catch (error) {
+            // Report the upload failure that came first; the retained operations retry idempotently.
+            if (!failure) throw error;
+          }
         }
+        if (failure) throw failure.error;
         this.callbacks.onStatus?.('idle');
       } catch (error) {
         try {

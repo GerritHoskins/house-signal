@@ -30,11 +30,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/sync/coordinator.ts`, `App.tsx`, `tests/sync.test.ts`
 **Scope:** S
 
-### - [ ] Task 3: Keep upload results when the queue fails mid-way (C3)
+### - [x] Task 3: Keep upload results when the queue fails mid-way (C3)
 **Description:** Apply the results collected so far when an upload throws, so accepted operations leave the outbox instead of being re-sent every cycle.
 **Acceptance criteria:**
-- [ ] With three queued operations and a failure on the second, the first is reconciled and not re-sent
-- [ ] The failing and later operations remain pending
+- [x] With three queued operations and a failure on the second, the first is reconciled and not re-sent
+- [x] The failing and later operations remain pending
 **Verification:** new multi-operation failure case in `tests/sync.test.ts`; `npm run check`
 **Dependencies:** None
 **Files:** `src/sync/coordinator.ts`, `tests/sync.test.ts`

@@ -358,3 +358,35 @@ test('an already revoked household reports once and stays quiet on later sync tr
     assert.equal(pulls, 1);
   } finally { await db.close(); }
 });
+
+test('a server failure mid-queue still reconciles the operations accepted before it', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.enqueue(operation('first'));
+    await store.enqueue(operation('second'));
+    await store.enqueue(operation('third'));
+    const attempts: string[] = [];
+    let accepted = false;
+    const statuses: [SyncStatus, string?][] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => accepted ? snapshot(2, [activity({ operationId: 'first' })]) : snapshot(),
+      apply: async op => {
+        attempts.push(op.id);
+        if (op.id !== 'first') throw new SyncError('server', 'Household service is unavailable.');
+        accepted = true;
+        return { operationId: op.id, status: 'accepted', revision: 2, reason: null };
+      },
+    }, { onStatus: (status, detail) => statuses.push([status, detail]) });
+    await sync.sync();
+    assert.deepEqual(attempts, ['first', 'second'], 'operations after the failure are not attempted out of order');
+    assert.deepEqual(statuses.at(-1), ['error', 'Household service is unavailable.']);
+    let state = await store.read();
+    assert.deepEqual(state.outbox.map(entry => [entry.operation.id, entry.status]), [['second', 'pending'], ['third', 'pending']]);
+    assert.equal(state.snapshot?.cursor, 2);
+    await sync.sync();
+    assert.deepEqual(attempts, ['first', 'second', 'second'], 'the accepted operation is not sent again');
+    state = await store.read();
+    assert.equal(state.outbox.length, 2);
+  } finally { await db.close(); }
+});
