@@ -11,7 +11,7 @@ import { resetDamagedSession } from './src/auth/resetSession';
 import { signOutLocally } from './src/auth/signOut';
 import type { Invitation, LocalState, Operation } from './src/domain/types';
 import { validateCardConfig } from './src/domain/rules';
-import { createRemote } from './src/remote/supabaseRemote';
+import { authError, createRemote, remoteError } from './src/remote/supabaseRemote';
 import { openHouseholdDatabase } from './src/storage/expoDatabase';
 import { clearAllLocalData, LocalStore, type SqlDatabase } from './src/storage/localStore';
 import { SyncCoordinator, type SyncStatus } from './src/sync/coordinator';
@@ -93,7 +93,7 @@ export default function App() {
     let alive = true;
     void supabase.auth.getSession().then(async ({ data, error: failure }) => {
       if (!alive) return;
-      if (failure) setError(failure.message);
+      if (failure) setError(authError(failure).message);
       if (data.session) setCachedIdentity({ userId: data.session.user.id, email: data.session.user.email ?? '' });
       if (!data.session) {
         const saved = await secureStorage.getItem('active-person');
@@ -153,8 +153,12 @@ export default function App() {
       const cachedId = await secureStorage.getItem(householdKey(userId));
       if (generation !== epoch.current) return;
       if (cachedId) { await attachHousehold(userId, cachedId, generation); return; }
-      const { data, error: failure } = await supabase.rpc('hs_current_household');
-      if (failure) throw new Error(failure.message);
+      const { data, error: failure, status: httpStatus } = await supabase.rpc('hs_current_household');
+      if (failure) {
+        const problem = remoteError({ ...failure, status: httpStatus });
+        if (problem.kind === 'unauthorized' && generation === epoch.current) setReauthRequired(true);
+        throw problem;
+      }
       if (data) await attachHousehold(userId, data as string, generation);
     })().catch(failure => { if (generation === epoch.current) setError(message(failure)); })
       .finally(() => { if (generation === epoch.current) setLoading(false); });
@@ -193,8 +197,13 @@ export default function App() {
   };
   const rpc = async <T,>(name: string, args?: Record<string, unknown>): Promise<T> => {
     if (!supabase) throw new Error(configurationError ?? 'Connection is not configured.');
-    const { data, error: failure } = await supabase.rpc(name, args);
-    if (failure) throw new Error(failure.message);
+    const { data, error: failure, status: httpStatus } = await supabase.rpc(name, args);
+    if (failure) {
+      // Same classifier as synchronization: an ended session is never shown as a transport failure.
+      const problem = remoteError({ ...failure, status: httpStatus });
+      if (problem.kind === 'unauthorized') setReauthRequired(true);
+      throw problem;
+    }
     return data as T;
   };
   const requireHousehold = () => {
@@ -242,7 +251,7 @@ export default function App() {
         finishSupabaseSignOut: async () => {
           explicitSignOut.current = true;
           const result = await client.auth.signOut({ scope: 'local' });
-          if (result.error) throw new Error(result.error.message);
+          if (result.error) throw authError(result.error);
         },
       });
       activeUser.current = null;
@@ -254,13 +263,13 @@ export default function App() {
     onSendCode: email => run(async () => {
       if (!supabase) throw new Error(configurationError!);
       const { error: failure } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-      if (failure) throw new Error(failure.message);
+      if (failure) throw authError(failure);
       setNotice('Check your email for the sign-in code. A fresh code also recovers access to an existing account.');
     })(),
     onVerifyCode: (email, code) => run(async () => {
       if (!supabase) throw new Error(configurationError!);
       const { error: failure } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
-      if (failure) throw new Error(failure.message);
+      if (failure) throw authError(failure);
       setReauthRequired(false);
       void coordinator.current?.sync();
     })(),
@@ -326,13 +335,13 @@ export default function App() {
         // The function returns a safe, actionable explanation, including partial deletion.
         const detail = failure.context instanceof Response
           ? await failure.context.json().catch(() => null) as { error?: unknown } | null : null;
-        throw new Error(typeof detail?.error === 'string' ? detail.error.slice(0,300) : failure.message);
+        throw new Error(typeof detail?.error === 'string' ? detail.error.slice(0,300) : 'Your account could not be deleted. Please try again.');
       }
       await forgetHousehold();
       explicitSignOut.current = true;
       await secureStorage.removeItem('active-person');
       const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
-      if (signOutError) throw new Error(signOutError.message);
+      if (signOutError) throw authError(signOutError);
       setCachedIdentity(null); setSession(null); setReauthRequired(false); setNotice('Your account was deleted. Shared reports retain anonymized attribution.');
     }),
     onSignOut: run(async () => {

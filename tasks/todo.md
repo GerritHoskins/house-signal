@@ -50,12 +50,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/storage/localStore.ts`, `src/sync/coordinator.ts`, `App.tsx`, tests
 **Scope:** M
 
-### - [ ] Task 5: One error classifier with product copy (C5, U4)
+### - [x] Task 5: One error classifier with product copy (C5, U4)
 **Description:** Route invite, export, remove, delete and `hs_current_household` calls through `remoteError`, and map error categories to calm product copy with a generic fallback so raw backend text never reaches the screen.
 **Acceptance criteria:**
-- [ ] An expired session on any direct RPC sets the re-authentication state
-- [ ] No PostgREST, Supabase or fetch message is shown verbatim
-- [ ] Transport failures and session failures show different copy
+- [x] An expired session on any direct RPC sets the re-authentication state (wired in `App.tsx`; no automated test until task 29)
+- [x] No PostgREST, Supabase or fetch message is shown verbatim
+- [x] Transport failures and session failures show different copy
 **Verification:** new cases in `tests/remote.test.ts`; `npm run check`
 **Dependencies:** None
 **Files:** `src/remote/supabaseRemote.ts`, `App.tsx`, `src/ui/AccessScreens.tsx`, `tests/remote.test.ts`

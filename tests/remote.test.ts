@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createRemote, remoteError } from '../src/remote/supabaseRemote';
+import { authError, createRemote, remoteError } from '../src/remote/supabaseRemote';
 import { SyncCoordinator, SyncError, type SyncStatus } from '../src/sync/coordinator';
 import { LocalStore } from '../src/storage/localStore';
 import type { Operation, OperationResult } from '../src/domain/types';
@@ -153,4 +153,39 @@ test('a timed-out accepted upload releases the sync flight and retries the durab
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual(await store.read(), state);
   } finally { await db.close(); }
+});
+
+test('infrastructure text never becomes the message people read', () => {
+  const expired = remoteError({ code: 'PGRST303', status: 401, message: 'JWT expired' });
+  assert.match(expired.message, /session has expired/i);
+  const offline = remoteError({ status: 0, message: 'TypeError: Network request failed' });
+  assert.match(offline.message, /could not be reached/);
+  assert.notEqual(expired.message, offline.message, 'an ended session and a transport failure read differently');
+  const missing = remoteError({ code: 'PGRST202', status: 404, message: 'Could not find the function public.hs_export in the schema cache' });
+  assert.equal(missing.kind, 'server');
+  assert.doesNotMatch(missing.message, /schema cache|function public/);
+  const denied = remoteError({ code: '42501', status: 403, message: 'permission denied for table cards' });
+  assert.equal(denied.kind, 'revoked');
+  assert.doesNotMatch(denied.message, /table cards/);
+  assert.doesNotMatch(remoteError({ code: '42501', status: 403, message: 'new row violates row-level security policy for table "cards"' }).message, /row-level/);
+  assert.doesNotMatch(remoteError({ code: '23505', status: 409, message: 'duplicate key value violates unique constraint "cards_pkey"' }).message, /cards_pkey/);
+});
+
+test('wording the household service wrote for people is kept', () => {
+  assert.equal(remoteError({ code: '22023', status: 400, message: 'Invitation has expired.' }).message, 'Invitation has expired.');
+  const owner = remoteError({ code: '42501', status: 403, message: 'Only the owner can invite.' });
+  assert.equal(owner.message, 'Only the owner can invite.');
+  assert.equal(owner.kind, 'revoked');
+});
+
+test('sign-in failures are explained without provider wording', () => {
+  const code = authError({ code: 'otp_expired', status: 403, message: 'Token has expired or is invalid' });
+  assert.match(code.message, /code/);
+  assert.doesNotMatch(code.message, /Token has/);
+  assert.match(authError({ status: 401, message: 'Token has expired or is invalid' }).message, /code/, 'older services omit the error code');
+  assert.match(authError({ code: 'over_email_send_rate_limit', status: 429, message: 'email rate limit exceeded' }).message, /Too many attempts/);
+  assert.match(authError({ name: 'AuthRetryableFetchError', status: 0, message: 'Network request failed' }).message, /could not be reached/);
+  assert.match(authError({ code: 'email_address_invalid', status: 400, message: 'Email address "x" is invalid' }).message, /valid email address/);
+  const unknown = authError({ code: 'unexpected_failure', status: 500, message: 'pq: connection refused' });
+  assert.doesNotMatch(unknown.message, /pq:/);
 });
