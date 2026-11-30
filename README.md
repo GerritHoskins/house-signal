@@ -42,6 +42,28 @@ Snapshots fetch complete household history and paginate its local display. This 
 
 Excluded features in [the plan](IMPLEMENTATION_PLAN.md) remain excluded, including comments, backdating, pet presets, reminders, sensors and AI capture/query. Templates run locally without sending descriptions to a model.
 
+## What is kept, and for how long
+
+This describes what the code does today. It is not a published privacy policy.
+
+| Data | Where | Kept until |
+|---|---|---|
+| Sign-in email and account ID | Supabase Auth | The account is deleted |
+| Display name | Household membership | The member leaves, is removed, or deletes their account |
+| Cards and reports, with the reporter's name as it was when recorded | Household | The household is deleted |
+| Request fingerprints (a SHA-256 of each accepted or rejected request, never its text) | Household, not readable by members | The household is deleted |
+| Invitation codes (stored as hashes) and failed-attempt counts | Household and account | The household or the account is deleted |
+| Hourly request counter | Account | The account is deleted |
+| Marker that blocks an account while it is being deleted | Account ID only | 24 hours after the last deletion attempt |
+| Saved household copy and unsent reports | The phone | Sign-out, leaving, ended access, or another account signing in |
+| Exported records file | The phone's cache | Sharing finishes, or the next launch |
+
+- **A member who leaves or is removed** loses access, and their display name leaves the member list. Their earlier reports stay in the household history under the name they had, still linked to their account, so the remaining member keeps a complete record.
+- **A member who deletes their account** has their earlier reports relabelled "Deleted member" and unlinked from the account. The report facts and correction links stay.
+- **An owner** must delete the household before deleting their account. Deleting the household removes its cards, reports, invitations and request fingerprints.
+- The email provider and Supabase keep their own delivery and access logs, which this app does not control.
+- A phone that is offline cannot be wiped remotely; its saved copy is removed the next time it reconnects and learns that access ended.
+
 ## Builds and structure
 
 The selected local route uses standalone Android APKs and the owner's Mac/Xcode Personal Team for iPhone. See [delivery](docs/DELIVERY.md) for repeatable build/install scripts, signing checks, and profile renewal. The Android private-key transition remains a separate approval because the existing acceptance app uses Expo's public debug key. `eas.json` retains optional cloud-build profiles; no EAS project, paid cloud build or store upload was created. Actual native and hosted results are recorded in [verification](docs/VERIFICATION.md).

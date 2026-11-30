@@ -124,11 +124,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/storage/expoDatabase.ts`, `src/auth/signOut.ts`, `App.tsx`, tests
 **Scope:** M
 
-### - [ ] Task 11: Complete the privacy declarations (S7)
+### - [x] Task 11: Complete the privacy declarations (S7)
 **Description:** Add the Name data type to the iOS privacy manifest and document what is retained after a member leaves.
 **Acceptance criteria:**
-- [ ] `NSPrivacyCollectedDataTypes` includes Name
-- [ ] Retention of receipts and of a departed member's history is written down
+- [x] `NSPrivacyCollectedDataTypes` includes Name
+- [x] Retention of receipts and of a departed member's history is written down (`README.md` describes current behaviour; it is not a reviewed privacy policy)
 **Verification:** `npm run check`; `npx expo config --type prebuild` shows the entry
 **Dependencies:** Retention decision (open question)
 **Files:** `app.config.ts`, `README.md`
