@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { OutboxEntry } from '../src/domain/types';
-import { householdSwitchMessage, localLossMessage, prepareSetup, remoteActionReason } from '../src/ui/accessState';
+import { readFileSync } from 'node:fs';
+import { householdSwitchMessage, localLossMessage, prepareSetup, remoteActionReason, signInCode } from '../src/ui/accessState';
 
 const values = { mode: 'create' as const, name: '  Robin  ', householdName: '  Window House  ', token: '  INVITE  ' };
 const entry = (status: OutboxEntry['status']): OutboxEntry => ({
@@ -52,4 +53,24 @@ test('remote administration remains blocked for offline, expired and damaged cre
   assert.match(remoteActionReason({ online: true, sessionExpired: true })!, /same account/);
   assert.match(remoteActionReason({ online: true, credentialFailure: true })!, /damaged sign-in/);
   assert.match(remoteActionReason({ online: false, sessionExpired: true, credentialFailure: true })!, /damaged sign-in/);
+});
+
+test('code entry accepts the configured code length and the six-digit codes still in circulation', () => {
+  assert.equal(signInCode(' 12345678 '), '12345678');
+  assert.equal(signInCode('123456'), '123456');
+  for (const invalid of ['', '12345', '123456789', '1234567a', '1234 5678']) assert.equal(signInCode(invalid), null, invalid);
+});
+
+test('local sign-in settings use long, short-lived codes with explicit rate and session limits', () => {
+  const config = readFileSync(new URL('../supabase/config.toml', import.meta.url), 'utf8');
+  const section = (name: string) => config.split(/^\[/m).find(part => part.startsWith(`${name}]`)) ?? '';
+  const value = (name: string, key: string) => section(name).match(new RegExp(`^${key}\\s*=\\s*"?([^"\\r\\n]+)"?`, 'm'))?.[1];
+  const length = Number(value('auth.email', 'otp_length'));
+  assert.equal(length, 8);
+  assert.equal(signInCode('1'.repeat(length)), '1'.repeat(length));
+  assert.ok(Number(value('auth.email', 'otp_expiry')) <= 300);
+  assert.ok(value('auth.email', 'max_frequency'));
+  for (const key of ['email_sent', 'sign_in_sign_ups', 'token_verifications', 'token_refresh']) assert.ok(Number(value('auth.rate_limit', key)) > 0, key);
+  assert.ok(value('auth.sessions', 'timebox'));
+  assert.ok(value('auth.sessions', 'inactivity_timeout'));
 });

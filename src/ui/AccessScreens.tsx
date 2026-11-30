@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Caption, ConfirmDialog, Disclosure, Field, Heading, HouseArt, colors, styles } from './components';
 import { QueueEntry } from './Dashboard';
-import { householdSwitchMessage, localLossMessage, prepareSetup, remoteActionReason, type SetupField, type SetupMode, type SetupRequest } from './accessState';
+import { householdSwitchMessage, localLossMessage, prepareSetup, remoteActionReason, signInCode, type SetupField, type SetupMode, type SetupRequest } from './accessState';
 import type { HouseSignalViewProps } from './types';
 
 interface Confirmation { title: string; message: string; confirmLabel: string; action(): Promise<void>; danger?: boolean }
@@ -30,12 +30,13 @@ export function AuthScreen(props: HouseSignalViewProps) {
   };
   const verify = async () => {
     if (props.busy || sending.current || !props.online) return;
-    if (!/^\d{6,8}$/.test(code.trim())) {
+    const entered = signInCode(code);
+    if (!entered) {
       setFieldError({ field: 'code', message: 'Enter the complete sign-in code from your email.' }); codeRef.current?.focus(); return;
     }
     sending.current = true;
     setFieldError(null);
-    try { await props.onVerifyCode(email.trim().toLowerCase(), code.trim()); }
+    try { await props.onVerifyCode(email.trim().toLowerCase(), entered); }
     catch (failure) {
       if (failure instanceof Error && /(?:code|token|otp|expired|invalid)/i.test(failure.message)) setFieldError({ field: 'code', message: failure.message });
       codeRef.current?.focus(); // Keep the code; transport failures remain a controller message.

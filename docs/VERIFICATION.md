@@ -28,6 +28,28 @@ Verified on 2026-11-07 against the selected hosted HouseSignal project:
 
 Supabase flags Gmail as a personal-mail provider whose deliverability may vary. The observed deliveries prove the tested paths; native delivery and sign-in for a second authorized identity are recorded below, while native failure/recovery remains a separate gate. CLI 3 currently accepts the local `auth.email.enable_signup` setting with a deprecation warning; migration to its replacement is not required for this deployment.
 
+## Sign-in settings (hardening, 2026-11-30)
+
+`supabase/config.toml` now sets the values below for local development. **The hosted project has not been changed**: it still issues six-digit codes with a 600-second lifetime, as recorded above. The hosted values are set by the owner in the Supabase dashboard; record the date and the observed values here once done.
+
+| Setting | Local `config.toml` | Hosted, last observed | Hosted, confirmed |
+|---|---|---|---|
+| Email code length | 8 digits | 6 digits (2026-11-07) | not yet |
+| Email code lifetime | 300 s | 600 s (2026-11-07) | not yet |
+| Minimum interval between code emails to one address | 1 minute | not observed | not yet |
+| Emails sent | 30 per hour, whole project | not observed | not yet |
+| Sign-in and sign-up requests | 30 per 5 minutes per IP address | not observed | not yet |
+| Code verifications | 30 per 5 minutes per IP address | not observed | not yet |
+| Token refreshes | 150 per 5 minutes per IP address | not observed | not yet |
+| Anonymous sign-ins | off | not observed | not yet |
+| Refresh token rotation | on, 10 s reuse interval | not observed | not yet |
+| Session time limit | 90 days | not observed | not yet |
+| Session inactivity limit | 30 days | not observed | not yet |
+
+- The app accepts codes of six to eight digits, in this build and in every earlier one, so the hosted code length can change at any time without an app update.
+- Session time and inactivity limits may need a paid Supabase plan on the hosted project. If they cannot be set, record that here.
+- The local values were parsed by Supabase CLI 3.4.0 without error. They were not exercised against a running local or hosted Auth service, and no sign-in was performed with an eight-digit code.
+
 ## Native iPhone build and launch
 
 Verified on 2026-11-07 using a fresh Mac checkout of pushed commit `6957e8a`, then updated through `170037c`:

@@ -34,3 +34,9 @@ export function remoteActionReason({ online, sessionExpired, credentialFailure }
 export function localLossMessage(count: number): string {
   return `The downloaded household copy and sign-in session will be removed from this phone.${count ? ` All ${count} phone-only ${count === 1 ? 'change will' : 'changes will'} be lost, including any rejected attempts.` : ''} Accepted shared history stays in the household.`;
 }
+
+/** Returns the trimmed sign-in code, or null. Eight digits are issued now; six-digit codes are still accepted. */
+export function signInCode(value: string): string | null {
+  const code = value.trim();
+  return /^\d{6,8}$/.test(code) ? code : null;
+}

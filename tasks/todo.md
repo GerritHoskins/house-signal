@@ -94,9 +94,9 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 ### - [ ] Task 8: Harden email-code sign-in settings (S2)
 **Description:** Lengthen the code, shorten its lifetime, and add explicit rate limits and a session timebox in `supabase/config.toml`; then apply the same settings to the hosted project by hand and record them.
 **Acceptance criteria:**
-- [ ] `config.toml` sets code length, expiry, `[auth.rate_limit]` and session limits
-- [ ] The code-entry UI accepts the new code length
-- [ ] Hosted settings are recorded in `docs/VERIFICATION.md`
+- [x] `config.toml` sets code length, expiry, `[auth.rate_limit]` and session limits
+- [x] The code-entry UI accepts the new code length
+- [ ] Hosted settings are recorded in `docs/VERIFICATION.md` (target values and a table are recorded; the owner still has to apply them in the hosted dashboard and confirm)
 **Verification:** `tests/auth.test.ts`; `npm run check`; owner confirms hosted dashboard values
 **Dependencies:** Owner access to the hosted project
 **Files:** `supabase/config.toml`, `src/ui/AccessScreens.tsx`, `docs/VERIFICATION.md`
