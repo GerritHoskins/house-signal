@@ -70,22 +70,22 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 
 ## Phase 2: Security hardening
 
-### - [ ] Task 6: Bound authenticated writes (S1)
+### - [x] Task 6: Bound authenticated writes (S1)
 **Description:** In a new migration, reject operations whose payload exceeds a small size limit, cap cards and activities per household, throttle operations per actor, and prune old receipts.
 **Acceptance criteria:**
-- [ ] An oversized operation is rejected without storing its payload
-- [ ] Exceeding the card cap or the per-actor rate returns a clear rejection reason
-- [ ] Receipts older than the chosen retention are removed
+- [x] An oversized operation is rejected without storing its payload
+- [x] Exceeding the card cap or the per-actor rate returns a clear rejection reason
+- [x] Receipts are bounded: changed from pruning to storing a fixed-size hash, because pruning would break idempotent retries (see `docs/CONTRACT.md`)
 **Verification:** new assertions in `supabase/tests/backend.sql`; CI `database` job
 **Dependencies:** Retention decision (open question)
 **Files:** new `supabase/migrations/*.sql`, `supabase/tests/backend.sql`, `docs/CONTRACT.md`
 **Scope:** M
 
-### - [ ] Task 7: Scope the card upsert conflict to its household (S4)
+### - [x] Task 7: Scope the card upsert conflict to its household (S4)
 **Description:** Add a household predicate to the `on conflict (id) do update` clause and raise when no row is affected.
 **Acceptance criteria:**
-- [ ] An upsert using another household's card ID changes nothing and is rejected
-- [ ] The rejection does not reveal whether the ID exists elsewhere
+- [x] An upsert using another household's card ID changes nothing and is rejected
+- [ ] The rejection does not reveal whether the ID exists elsewhere (not met: card IDs are globally unique, so "unavailable" still implies the ID is taken; fixing it needs a composite primary key)
 **Verification:** new assertion in `supabase/tests/backend.sql`; CI `database` job
 **Dependencies:** Task 6 (migration order)
 **Files:** new `supabase/migrations/*.sql`, `supabase/tests/backend.sql`

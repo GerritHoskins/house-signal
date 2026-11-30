@@ -257,5 +257,76 @@ select pg_temp.assert_true(public.hs_accept_invite(current_setting('test.throttl
 reset role;
 select pg_temp.assert_true((select attempts = 1 from private.invite_attempts where user_id='10000000-0000-4000-8000-000000000005'),
  'expired acceptance window restarts its counter');
+-- Write limits: bounded request size, hashed receipts, card and history caps, per-actor throttle.
+insert into auth.users(id,email) values ('10000000-0000-4000-8000-000000000006','limits@house-signal.invalid');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);
+select set_config('test.limit_house', public.hs_create_household('Limits home','Limiter')::text,true);
+create function pg_temp.limit_card(n integer, name text default null, expected bigint default null) returns jsonb language sql as $$
+  select jsonb_build_object('id',('60000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,'householdId',current_setting('test.limit_house'),
+    'kind','card.upsert','payload',jsonb_build_object('id',('61000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,
+      'name',coalesce(name,'Card ' || n),'kind','event','preset','custom','actionLabel','Done','freshnessHours',null,'expectedRevision',expected)) $$;
+
+select pg_temp.assert_true(not exists(select 1 from information_schema.columns where table_schema='private'
+  and table_name='operation_receipts' and column_name='payload'),'receipts no longer keep operation payloads');
+select pg_temp.expect_invalid('select public.hs_apply_operation(pg_temp.limit_card(900, repeat(''x'',5000)))');
+select pg_temp.assert_true((select count(*) = 0 from private.operation_receipts where household_id=current_setting('test.limit_house')::uuid),
+  'an oversized operation is refused without storing anything');
+
+select pg_temp.assert_true(public.hs_apply_operation(pg_temp.limit_card(1))->>'status' = 'accepted','first card within limits is accepted');
+select pg_temp.assert_true((select octet_length(payload_hash) = 32 from private.operation_receipts
+  where operation_id='60000000-0000-4000-8000-000000000001'),'receipt stores a fixed-size hash of the request');
+select pg_temp.assert_true(public.hs_apply_operation(pg_temp.limit_card(1))->>'status' = 'accepted','hashed receipt still makes a retry idempotent');
+select pg_temp.assert_true((select count(*) = 1 from public.cards where household_id=current_setting('test.limit_house')::uuid),'retry does not create a second card');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(pg_temp.limit_card(1),'{payload,name}','"Other"'))->>'reason' like 'Operation ID was already used%',
+  'hashed receipt still rejects a reused ID with a different request');
+
+select pg_temp.assert_true(bool_and(public.hs_apply_operation(pg_temp.limit_card(n))->>'status' = 'accepted'),'cards up to the household limit are accepted')
+  from generate_series(2,50) n;
+select set_config('test.over_limit', public.hs_apply_operation(pg_temp.limit_card(51))::text, true);
+select pg_temp.assert_true(current_setting('test.over_limit')::jsonb->>'status' = 'rejected'
+  and current_setting('test.over_limit')::jsonb->>'reason' like '%50 cards%','the card beyond the limit is durably rejected with a clear reason');
+select pg_temp.assert_true((select count(*) = 50 from public.cards where household_id=current_setting('test.limit_house')::uuid),'card limit holds');
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(pg_temp.limit_card(1,'Renamed',
+  (select revision from public.cards where id='61000000-0000-4000-8000-000000000001')),'{id}','"60000000-0000-4000-8000-000000000777"'),'{payload,id}','"61000000-0000-4000-8000-000000000001"'))->>'status' = 'accepted',
+  'an existing card can still be edited at the limit');
+
+-- A card ID that exists in another household is unavailable and never overwritten.
+insert into auth.users(id,email) values ('10000000-0000-4000-8000-000000000007','neighbour@house-signal.invalid');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000007',true);
+select set_config('test.neighbour_house', public.hs_create_household('Neighbour home','Neighbour')::text,true);
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_build_object('id','62000000-0000-4000-8000-000000000001','householdId',current_setting('test.neighbour_house'),
+  'kind','card.upsert','payload',jsonb_build_object('id','63000000-0000-4000-8000-000000000001','name','Neighbour card','kind','event','preset','custom',
+  'actionLabel','Done','freshnessHours',null,'expectedRevision',null)))->>'status' = 'accepted','a second household owns a card');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);
+select pg_temp.assert_true(public.hs_apply_operation(jsonb_set(jsonb_set(pg_temp.limit_card(52),'{payload,id}','"63000000-0000-4000-8000-000000000001"'),'{payload,name}','"Hijack"'))->>'reason' = 'Card is unavailable.',
+  'another household''s card ID is unavailable');
+select pg_temp.assert_true((select name = 'Neighbour card' and household_id = current_setting('test.neighbour_house')::uuid from public.cards
+  where id='63000000-0000-4000-8000-000000000001'),'another household''s card is not overwritten');
+
+-- History cap, proven with directly inserted fixture rows.
+insert into public.activities(operation_id,household_id,card_id,card_name,actor_id,actor_name,action,action_label,event_at,revision,status)
+  select gen_random_uuid(),current_setting('test.limit_house')::uuid,'61000000-0000-4000-8000-000000000002','Card 2',
+    '10000000-0000-4000-8000-000000000006','Limiter','done','Done',clock_timestamp(),1000000+g,'accepted' from generate_series(1,100000) g;
+select set_config('test.history_full', public.hs_apply_operation(jsonb_build_object('id','60000000-0000-4000-8000-000000000800',
+  'householdId',current_setting('test.limit_house'),'kind','report','payload',jsonb_build_object('cardId','61000000-0000-4000-8000-000000000002',
+  'cardName','Card 2','action','done','actionLabel','Done','eventAt','2026-11-07T09:00:00Z','cycleId',null,
+  'expectedRevision',(select revision from public.cards where id='61000000-0000-4000-8000-000000000002'))))::text,true);
+select pg_temp.assert_true(current_setting('test.history_full')::jsonb->>'status' = 'rejected'
+  and current_setting('test.history_full')::jsonb->>'reason' like '%history is full%','a report beyond the history limit is rejected with a clear reason');
+
+-- Per-actor throttle: refused at the hourly limit without recording, and released when the window passes.
+select pg_temp.assert_true((select operations between 1 and 1000 from private.operation_windows where user_id='10000000-0000-4000-8000-000000000006'),
+  'operations are counted per actor');
+update private.operation_windows set operations = 1000 where user_id='10000000-0000-4000-8000-000000000006';
+select pg_temp.expect_invalid('select public.hs_apply_operation(pg_temp.limit_card(1))');
+select pg_temp.assert_true((select operations = 1000 from private.operation_windows where user_id='10000000-0000-4000-8000-000000000006'),
+  'a throttled call stays at the limit');
+update private.operation_windows set window_start = clock_timestamp() - interval '61 minutes' where user_id='10000000-0000-4000-8000-000000000006';
+select pg_temp.assert_true(public.hs_apply_operation(pg_temp.limit_card(1))->>'status' = 'accepted','the throttle releases after its window');
+select pg_temp.assert_true((select operations = 1 from private.operation_windows where user_id='10000000-0000-4000-8000-000000000006'),
+  'an expired window restarts its counter');
+set local role authenticated;
+select pg_temp.expect_denied('select * from private.operation_windows');
+reset role;
 rollback;
 select 'HouseSignal backend assertions passed' as result;
