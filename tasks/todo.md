@@ -134,12 +134,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `app.config.ts`, `README.md`
 **Scope:** XS
 
-### - [ ] Task 12: Add dependency and secret checks to CI (S8)
+### - [x] Task 12: Add dependency and secret checks to CI (S8)
 **Description:** Apply the non-breaking fix for the four moderate `glob`/`minimatch` advisories, add an `npm audit` step and a secret scan to the workflow, and pin the Postgres image by digest.
 **Acceptance criteria:**
-- [ ] `npm audit` reports no moderate or higher findings, or each remaining one has a written deferral
-- [ ] CI fails on a new high or critical advisory and on a committed secret
-- [ ] Postgres service image is pinned by digest
+- [x] `npm audit` reports no moderate or higher findings, or each remaining one has a written deferral (four moderate findings deferred in `docs/VERIFICATION.md`; the fix was tried and reverted)
+- [x] CI fails on a new high or critical advisory and on a committed secret
+- [x] Postgres service image is pinned by digest
 **Verification:** `npm audit`; `npm run check`; CI run green
 **Dependencies:** None
 **Files:** `package-lock.json`, `.github/workflows/verify.yml`
