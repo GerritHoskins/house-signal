@@ -102,12 +102,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `supabase/config.toml`, `src/ui/AccessScreens.tsx`, `docs/VERIFICATION.md`
 **Scope:** S
 
-### - [ ] Task 9: Tighten account deletion (S5)
+### - [x] Task 9: Tighten account deletion (S5)
 **Description:** Require a recent sign-in before deletion, purge `private.deleting_accounts` markers after the token lifetime, and add a `deno.lock` for the edge function.
 **Acceptance criteria:**
-- [ ] A token older than the chosen window is refused with a re-authentication prompt
-- [ ] Deletion markers do not outlive the token lifetime
-- [ ] The function's dependency is integrity-locked
+- [x] A token older than the chosen window is refused with a re-authentication prompt (window: 10 minutes since the session's email-code sign-in; the `App.tsx` prompt wiring has no automated test until task 29)
+- [x] Deletion markers are removed 24 hours after the last attempt (longer than the one-hour token lifetime on purpose, so a marker never ends before a token it guards against)
+- [x] The function's dependency is integrity-locked (`deno.lock` passes a frozen check in Deno 2.5.6; not yet deployed with the lockfile)
 **Verification:** `tests/account-deletion.test.ts`; `supabase/tests/backend.sql`; `npm run check`
 **Dependencies:** Friction decision (open question)
 **Files:** `supabase/functions/delete-account/handler.ts`, new migration, `deno.lock`, `tests/account-deletion.test.ts`
