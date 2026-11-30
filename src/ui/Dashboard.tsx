@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Activity, Card, OutboxEntry } from '../domain/types';
 import { Body, Button, Caption, CardSymbol, ChangeFeedback, Disclosure, Heading, HouseArt, Icon, colors, serif, styles } from './components';
-import { actionText, cardEntries, clockDisagrees, dateTime, elapsed, nextReport, originalCardName, queuePresentation, reportedCardName, reportState, reportWording } from './format';
+import { actionText, cardEntries, clockDisagrees, dateTime, elapsed, nextReport, originalCardName, queuePresentation, reportBlock, reportedCardName, reportState, reportWording } from './format';
 import type { HouseSignalViewProps } from './types';
 
 export function QueueEntry({ entry, activities = [], actorName, compact = false, now = Date.now() }: {
@@ -96,7 +96,7 @@ export function Dashboard(props: HouseSignalViewProps & {
         const waiting = entries.filter(entry => entry.status === 'pending');
         const rejected = entries.filter(entry => entry.status !== 'pending');
         const next = nextReport(card);
-        const pendingLaundry = card.kind === 'laundry' && waiting.length > 0;
+        const blocked = reportBlock(card, props.local.outbox);
         return <ChangeFeedback key={card.id} localKey={waiting.map(entry => entry.operation.id).join('|')} sharedKey={JSON.stringify([card.name, card.actionLabel, card.freshnessHours, card.phase, state.last?.id ?? ''])}><View style={[localStyles.card, index > 0 && localStyles.separated]}>
           <View style={localStyles.cardHeading}><CardSymbol preset={card.preset} kind={card.kind} size={40} />
             <Text ref={node => { if (node) headingRefs.current.set(card.id, node); else headingRefs.current.delete(card.id); }} accessibilityRole="header" style={localStyles.cardName}>{card.name}</Text>
@@ -112,10 +112,10 @@ export function Dashboard(props: HouseSignalViewProps & {
           {rejected.map(entry => <QueueEntry key={entry.operation.id} entry={entry} activities={snapshot.activities} actorName={actorName} compact now={props.now} />)}
           {state.conflicts.length ? <Text style={[styles.caption, localStyles.warningText]}>{state.conflicts.length === 1 ? 'An attempted report was not applied.' : `${state.conflicts.length} attempted reports were not applied.`} Review card history.</Text> : null}
           <View style={localStyles.actions}>
-            <View style={localStyles.reportAction}><Button title={next.label} tone="quiet" disabled={props.busy || pendingLaundry} accessibilityLabel={`${next.label} for ${card.name}`} onPress={() => { void props.onReport(card, next.action).catch(() => undefined); }} /></View>
+            <View style={localStyles.reportAction}><Button title={next.label} tone="quiet" disabled={props.busy || blocked !== null} accessibilityLabel={`${next.label} for ${card.name}`} onPress={() => { void props.onReport(card, next.action).catch(() => undefined); }} /></View>
             <Pressable accessibilityRole="button" accessibilityLabel={`View ${card.name} history`} onPress={() => props.onOpenCard(card)} style={({ pressed }) => [localStyles.historyButton, pressed && styles.pressed]}><Icon name="history" size={22} color={colors.primary} /></Pressable>
           </View>
-          {pendingLaundry ? <Caption>Share the pending laundry change before recording the next step.</Caption> : null}
+          {blocked ? <Caption>{blocked}</Caption> : null}
         </View></ChangeFeedback>;
       })}
       {newCards.map(entry => {
