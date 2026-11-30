@@ -342,5 +342,25 @@ select pg_temp.assert_true((select created_at > now() - interval '1 minute' from
 update private.deleting_accounts set created_at = now() - interval '25 hours';
 select public.hs_current_household();
 select pg_temp.assert_true((select count(*) = 0 from private.deleting_accounts),'markers older than 24 hours are forgotten');
+-- Snapshot: a caller that opts in gets a small "unchanged" answer at the current cursor; everyone else gets the full snapshot.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);
+select set_config('test.limit_rev', public.hs_snapshot(current_setting('test.limit_house')::uuid)->>'cursor', true);
+select pg_temp.assert_true((select r->'unchanged' = 'true'::jsonb and (r->>'cursor')::bigint = current_setting('test.limit_rev')::bigint
+  and r ? 'serverTime' and not r ?| array['household','members','cards','activities']
+  from (select public.hs_snapshot(current_setting('test.limit_house')::uuid, current_setting('test.limit_rev')::bigint, true) r) q),
+  'the current cursor returns no cards or activities when the caller opts in');
+select pg_temp.assert_true((select r ?& array['household','members','cards','activities'] and not r ? 'unchanged'
+  from (select public.hs_snapshot(current_setting('test.limit_house')::uuid, current_setting('test.limit_rev')::bigint) r) q),
+  'a caller that does not opt in still gets a full snapshot at the current cursor');
+select pg_temp.assert_true((select bool_and(r ?& array['household','members','cards','activities'] and jsonb_array_length(r->'cards') > 0
+  and (r->>'cursor')::bigint = current_setting('test.limit_rev')::bigint)
+  from (select public.hs_snapshot(current_setting('test.limit_house')::uuid, c, true) r
+    from unnest(array[0, current_setting('test.limit_rev')::bigint - 1, 999999]) c) q),
+  'older and unknown cursors return a full snapshot');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000007',true);
+select pg_temp.expect_denied('select public.hs_snapshot(''' || current_setting('test.limit_house') || ''',' || current_setting('test.limit_rev') || ',true)');
+select pg_temp.assert_true(has_function_privilege('authenticated','public.hs_snapshot(uuid,bigint,boolean)','execute')
+  and not has_function_privilege('anon','public.hs_snapshot(uuid,bigint,boolean)','execute')
+  and to_regprocedure('public.hs_snapshot(uuid,bigint)') is null,'only signed-in callers can read snapshots, through one function');
 rollback;
 select 'HouseSignal backend assertions passed' as result;

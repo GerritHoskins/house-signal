@@ -81,6 +81,17 @@ try {
   assert.deepEqual(receipts[1], receipts[2]);
   const final = jsonLines(await query(`${asActor(owner)} select public.hs_snapshot('${household}');`))[0];
   assert.equal(final.activities.length, 3, 'concurrent retries create exactly one additional activity');
+
+  // A read in progress must not hold up the partner's read; only writes take the household row exclusively.
+  let reading;
+  const readStarted = new Promise(resolve => { reading = resolve; });
+  const slowRead = query(`begin; ${asActor(owner)} select public.hs_snapshot('${household}'); select 'HOUSE_SIGNAL_BARRIER'; select pg_sleep(2); commit;`, reading);
+  await Promise.race([readStarted, slowRead.then(() => { throw new Error('Expected barrier before the slow read completed.'); })]);
+  const partnerRead = query(`${asActor(second)} select public.hs_snapshot('${household}',${final.cursor},true);`);
+  const winner = await Promise.race([partnerRead.then(() => 'partner'), slowRead.then(() => 'slow')]);
+  const [, partnerOutput] = await parallel([slowRead, partnerRead]);
+  assert.equal(winner, 'partner', 'a partner read finishes while another read still holds its transaction open');
+  assert.deepEqual(Object.keys(jsonLines(partnerOutput)[0]).sort(), ['cursor', 'serverTime', 'unchanged']);
 } catch (error) {
   failures.push(error);
 } finally {
@@ -93,4 +104,4 @@ try {
   }
 }
 if (failures.length) throw new AggregateError(failures, 'HouseSignal concurrency verification failed.');
-console.log('Concurrent invitation redemption, commit-safe cursor, distinct writers, retry identity and fixture cleanup passed.');
+console.log('Concurrent invitation redemption, commit-safe cursor, distinct writers, retry identity, non-blocking reads and fixture cleanup passed.');

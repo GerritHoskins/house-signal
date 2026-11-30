@@ -10,7 +10,7 @@ RPC API (all require an authenticated user):
 - `hs_revoke_invites(p_household_id uuid)` returns void.
 - `hs_accept_invite(p_token text, p_display_name text)` returns household UUID.
 - `hs_apply_operation(p_operation jsonb)` returns OperationResult.
-- `hs_snapshot(p_household_id uuid, p_cursor bigint default 0)` returns Snapshot. Always returns a complete authorized snapshot under the household lock, making expired cursors and deletion safe without retained delta logs.
+- `hs_snapshot(p_household_id uuid, p_cursor bigint default 0, p_unchanged_ok boolean default false)` returns Snapshot, or `{ unchanged: true, cursor, serverTime }` when `p_unchanged_ok` is true and `p_cursor` equals the household revision. Callers that do not opt in, including installed builds, always get a full snapshot. Reads take a shared household lock: they wait for a write in progress and never for each other. Otherwise it returns a complete authorized snapshot under that lock, making expired cursors and deletion safe without retained delta logs.
 - `hs_remove_member(p_household_id uuid, p_member_id uuid)` returns void. Owner may remove the second member; member may remove self. Sole owner must delete household instead of leaving it ownerless.
 - `hs_delete_household(p_household_id uuid)` returns void, owner only.
 - `hs_export(p_household_id uuid)` returns Snapshot, without operation receipts or invitation secrets.
