@@ -334,7 +334,9 @@ export default function App() {
       if (failure) {
         // The function returns a safe, actionable explanation, including partial deletion.
         const detail = failure.context instanceof Response
-          ? await failure.context.json().catch(() => null) as { error?: unknown } | null : null;
+          ? await failure.context.json().catch(() => null) as { error?: unknown; code?: unknown } | null : null;
+        // Nothing has been deleted yet: the email-code screen opens, and deletion can be chosen again afterwards.
+        if (detail?.code === 'reauthentication_required') setReauthRequired(true);
         throw new Error(typeof detail?.error === 'string' ? detail.error.slice(0,300) : 'Your account could not be deleted. Please try again.');
       }
       await forgetHousehold();

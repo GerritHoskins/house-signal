@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import { createAccountDeletionHandler, type DeletionAdmin } from '../supabase/functions/delete-account/handler';
 
 const userId = '10000000-0000-4000-8000-000000000001';
+const now = Date.parse('2026-11-30T12:00:00Z');
+/** An unsigned token shaped like a Supabase access token; the fixture's Auth decides whether it verifies. */
+function jwt(amr: unknown): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${part({ alg: 'ES256' })}.${part({ sub: userId, amr })}.signature`;
+}
+const signedIn = (secondsAgo: number) => jwt([{ method: 'otp', timestamp: Math.floor(now / 1000) - secondsAgo }]);
+const fresh = signedIn(60);
 function fixture(options: {
   unavailable?: boolean;
   authError?: boolean;
@@ -35,14 +43,14 @@ function fixture(options: {
       return { error: options.cleanupCode ? { code: options.cleanupCode } : null };
     },
   };
-  const handler = createAccountDeletionHandler({ createAdmin: () => {
+  const handler = createAccountDeletionHandler({ now: () => now, createAdmin: () => {
     calls.push(['createAdmin']);
     return options.unavailable ? null : admin;
   } });
   return { handler, calls };
 }
 
-function request(body: unknown = { confirm: true }, authorization: string | null = 'Bearer verified-token') {
+function request(body: unknown = { confirm: true }, authorization: string | null = `Bearer ${fresh}`) {
   return new Request('https://house-signal.invalid/functions/v1/delete-account', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(authorization === null ? {} : { Authorization: authorization }) },
@@ -74,7 +82,7 @@ test('account deletion requires an explicit boolean confirmation and valid JSON'
   }
   const f = fixture();
   const response = await f.handler(new Request('https://house-signal.invalid/functions/v1/delete-account', {
-    method: 'POST', headers: { Authorization: 'Bearer verified-token' }, body: '{broken',
+    method: 'POST', headers: { Authorization: `Bearer ${fresh}` }, body: '{broken',
   }));
   assert.equal(response.status, 400);
   assert.deepEqual(f.calls, []);
@@ -95,7 +103,7 @@ test('verified Auth identity alone determines both cleanup and deletion, ignorin
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { deleted: true });
   assert.deepEqual(f.calls, [
-    ['createAdmin'], ['auth', 'verified-token'],
+    ['createAdmin'], ['auth', fresh],
     ['cleanup', 'hs_prepare_account_deletion', { p_user_id: userId }], ['delete', userId],
   ]);
 });
@@ -148,4 +156,28 @@ test('transport exceptions preserve partial-deletion status and never expose ups
     if (stage === 'delete') assert.match(body.error, /Shared access is stopped/);
     else assert.match(body.error, /could not be completed/);
   }
+});
+
+test('a sign-in older than ten minutes is refused with a re-authentication prompt before any cleanup', async () => {
+  for (const token of [signedIn(601), signedIn(86_400), jwt(undefined), jwt([]), jwt([{ method: 'otp' }]), 'not.a-jwt.value', 'opaque']) {
+    const f = fixture();
+    const response = await f.handler(request({ confirm: true }, `Bearer ${token}`));
+    assert.equal(response.status, 401, token);
+    assert.deepEqual(await response.json(), { error: 'Sign in again to confirm account deletion.', code: 'reauthentication_required' });
+    assert.deepEqual(f.calls, [['createAdmin'], ['auth', token]]);
+  }
+});
+
+test('the newest sign-in on the session counts, up to and including the ten-minute boundary', async () => {
+  const seconds = Math.floor(now / 1000);
+  for (const token of [signedIn(600), jwt([{ method: 'otp', timestamp: seconds - 90_000 }, { method: 'otp', timestamp: seconds - 30 }])]) {
+    const f = fixture();
+    assert.equal((await f.handler(request({ confirm: true }, `Bearer ${token}`))).status, 200);
+  }
+});
+
+test('an unverified token never reaches the sign-in age check', async () => {
+  const f = fixture({ authError: true });
+  const response = await f.handler(request({ confirm: true }, `Bearer ${signedIn(86_400)}`));
+  assert.deepEqual(await response.json(), { error: 'Sign in again.' });
 });

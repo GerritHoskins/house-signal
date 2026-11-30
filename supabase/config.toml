@@ -18,13 +18,30 @@ site_url = "housesignal://auth"
 additional_redirect_urls = ["housesignal://auth"]
 jwt_expiry = 3600
 enable_signup = true
+enable_anonymous_sign_ins = false
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+
+# Email codes are the only sign-in factor, so guessing and mail flooding are bounded explicitly.
+# email_sent is per hour for the whole project; the others are per five minutes per IP address.
+[auth.rate_limit]
+email_sent = 30
+sign_in_sign_ups = 30
+token_verifications = 30
+token_refresh = 150
+
+# A phone must sign in again after 90 days, or after 30 days without opening the app online.
+[auth.sessions]
+timebox = "2160h"
+inactivity_timeout = "720h"
 
 [auth.email]
 enable_signup = true
 double_confirm_changes = true
 enable_confirmations = true
-otp_length = 6
-otp_expiry = 600
+otp_length = 8
+otp_expiry = 300
+max_frequency = "1m"
 
 [functions.delete-account]
 verify_jwt = false

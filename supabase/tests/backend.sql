@@ -328,5 +328,19 @@ select pg_temp.assert_true((select operations = 1 from private.operation_windows
 set local role authenticated;
 select pg_temp.expect_denied('select * from private.operation_windows');
 reset role;
+-- Deletion markers: dated, refreshed by a retry, and forgotten after 24 hours.
+insert into auth.users(id,email) values ('10000000-0000-4000-8000-000000000008','leaver@house-signal.invalid');
+select public.hs_prepare_account_deletion('10000000-0000-4000-8000-000000000008');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000008',true);
+select pg_temp.expect_denied('select public.hs_current_household()');
+update private.deleting_accounts set created_at = now() - interval '23 hours';
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);
+select public.hs_current_household();
+select pg_temp.assert_true((select count(*) = 1 from private.deleting_accounts where user_id = '10000000-0000-4000-8000-000000000008'),'a marker younger than 24 hours is kept');
+select public.hs_prepare_account_deletion('10000000-0000-4000-8000-000000000008');
+select pg_temp.assert_true((select created_at > now() - interval '1 minute' from private.deleting_accounts where user_id = '10000000-0000-4000-8000-000000000008'),'a deletion retry renews its marker');
+update private.deleting_accounts set created_at = now() - interval '25 hours';
+select public.hs_current_household();
+select pg_temp.assert_true((select count(*) = 0 from private.deleting_accounts),'markers older than 24 hours are forgotten');
 rollback;
 select 'HouseSignal backend assertions passed' as result;

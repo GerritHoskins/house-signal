@@ -14,7 +14,7 @@ RPC API (all require an authenticated user):
 - `hs_remove_member(p_household_id uuid, p_member_id uuid)` returns void. Owner may remove the second member; member may remove self. Sole owner must delete household instead of leaving it ownerless.
 - `hs_delete_household(p_household_id uuid)` returns void, owner only.
 - `hs_export(p_household_id uuid)` returns Snapshot, without operation receipts or invitation secrets.
-- Edge function `delete-account`, authenticated POST, erases user through Auth admin after invoking a service-only cleanup RPC. An owner must delete the household first. Member activity attribution becomes 'Deleted member' and actorId null; report facts and correction references remain shared.
+- Edge function `delete-account`, authenticated POST, erases user through Auth admin after invoking a service-only cleanup RPC. It requires an email-code sign-in on the same session within the last 10 minutes; otherwise it answers 401 with code `reauthentication_required`, deletes nothing, and the app asks for a fresh code. An owner must delete the household first. The marker that blocks a deleting account is removed 24 hours after the last attempt. Member activity attribution becomes 'Deleted member' and actorId null; report facts and correction references remain shared.
 
 The Realtime signal is `public.households` filtered by id; RLS checks live membership. It contains no record content. Reconnect/foreground/periodic pull rechecks membership even when no signal arrives. Authorization loss uses code `42501`; invalid session is surfaced distinctly from transport failures.
 
