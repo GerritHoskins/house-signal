@@ -48,6 +48,17 @@ export function cardEntries(outbox: OutboxEntry[], cardId: string): OutboxEntry[
   return outbox.filter(({ operation }) => operation.kind === 'card.upsert' ? operation.payload.id === cardId : operation.payload.cardId === cardId);
 }
 
+/**
+ * A report captures the card revision it was made against. A queued edit, or a queued laundry step,
+ * changes that revision when shared, so a report made on top of it would be rejected for good.
+ */
+export function reportBlock(card: Pick<Card, 'id' | 'kind'>, outbox: OutboxEntry[]): string | null {
+  const waiting = cardEntries(outbox, card.id).filter(entry => entry.status === 'pending');
+  if (card.kind === 'laundry' && waiting.length) return 'Share the pending laundry change before recording the next step.';
+  if (waiting.some(entry => entry.operation.kind === 'card.upsert')) return 'Share the pending card change before recording a report.';
+  return null;
+}
+
 /** A readable summary of captured wording, without changing the stored report. */
 export function reportWording(activity: Pick<Activity, 'action' | 'actionLabel'>): string {
   if (activity.action === 'started') return 'started';

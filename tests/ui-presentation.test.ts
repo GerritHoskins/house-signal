@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Activity, Card, OutboxEntry, Operation } from '../src/domain/types';
-import { clockDisagrees, historyRelationship, queuePresentation, reportState, reportWording } from '../src/ui/format';
+import { clockDisagrees, historyRelationship, queuePresentation, reportBlock, reportState, reportWording } from '../src/ui/format';
 
 const reportedAt = '2026-11-07T09:00:00.000Z';
 const sharedAt = '2026-11-07T09:01:00.000Z';
@@ -90,4 +90,16 @@ test('compact wording keeps custom labels and discloses legacy missing labels', 
   assert.equal(reportWording({ action: 'done', actionLabel: 'Changed filter' }), 'Changed filter');
   assert.equal(reportWording({ action: 'done' } as Activity), 'Original report label unavailable');
   assert.equal(reportWording({ action: 'finished', actionLabel: 'A later name' }), 'cycle finished');
+});
+
+test('reporting is blocked while a card edit or a laundry change waits to be shared', () => {
+  const edit: Operation = { id: 'edit-pending', householdId: 'house', kind: 'card.upsert', payload: { id: card.id, name: 'Herbs', kind: card.kind, preset: card.preset, actionLabel: card.actionLabel, freshnessHours: card.freshnessHours, expectedRevision: card.revision } };
+  const laundry: Card = { ...card, id: 'laundry', kind: 'laundry', preset: 'laundry' };
+  const laundryReport: Operation = { ...reportOperation, id: 'laundry-pending', payload: { ...reportOperation.payload, cardId: laundry.id, action: 'started' } };
+  assert.equal(reportBlock(card, []), null);
+  assert.match(reportBlock(card, [queued(edit)])!, /card change/);
+  assert.equal(reportBlock(card, [queued(reportOperation)]), null, 'a queued report alone does not block another report');
+  assert.equal(reportBlock(card, [queued(edit, 'rejected')]), null, 'a rejected edit no longer changes the card revision');
+  assert.equal(reportBlock(laundry, [queued(edit)]), null, 'an edit to another card is unrelated');
+  assert.match(reportBlock(laundry, [queued(laundryReport)])!, /laundry change/);
 });
