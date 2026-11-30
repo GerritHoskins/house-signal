@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { removeStaleExports } from '../src/storage/exportFiles';
 import { clearAllLocalData, LocalStore } from '../src/storage/localStore';
 import { activity, ids, nodeDatabase, operation, snapshot } from './storage-helper';
 
@@ -165,4 +166,50 @@ test('newer local schemas are refused without downgrading or deleting queued rep
     assert.equal((await store.read()).outbox.length, 1);
     assert.equal((await db.getFirst<{ user_version: number }>('PRAGMA user_version'))?.user_version, 2);
   } finally { await db.close(); }
+});
+
+test('every wipe leaves no household text in the database file or its write-ahead log', async () => {
+  const marker = 'MARKER-HOUSEHOLD-7731';
+  const marked = { ...snapshot(), household: { ...snapshot().household, name: marker } };
+  const wipes: Record<string, (db: ReturnType<typeof nodeDatabase>, store: LocalStore) => Promise<unknown>> = {
+    'sign-out': db => clearAllLocalData(db),
+    'leaving the household': (_db, store) => store.clear(),
+    'ended access': (_db, store) => store.markRevoked(),
+    'another account': db => LocalStore.open(db, { userId: ids.other, householdId: ids.household }),
+  };
+  for (const [name, wipe] of Object.entries(wipes)) {
+    const dir = await mkdtemp(join(tmpdir(), 'house-signal-wipe-'));
+    const file = join(dir, 'test.sqlite');
+    const db = nodeDatabase(file);
+    try {
+      await db.exec('PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;');
+      const store = await LocalStore.open(db, scope);
+      await store.applySnapshot(marked);
+      assert.ok((await readFile(`${file}-wal`)).includes(marker), `${name}: the log holds the household before the wipe`);
+      await wipe(db, store);
+      const log = await readFile(`${file}-wal`).catch(() => Buffer.alloc(0));
+      assert.equal(log.length, 0, `${name}: the log is truncated`);
+      assert.ok(!(await readFile(file)).includes(marker), `${name}: the database file holds no household text`);
+    } finally { await db.close(); await rm(dir, { recursive: true }); }
+  }
+});
+
+test('a wipe still succeeds when the log cannot be truncated', async () => {
+  const db = nodeDatabase(':memory:', sql => { if (/wal_checkpoint/i.test(sql)) throw new Error('database is locked'); });
+  const store = await LocalStore.open(db, scope);
+  await store.applySnapshot(snapshot());
+  await clearAllLocalData(db);
+  assert.equal(await db.getFirst('SELECT 1 FROM hs_snapshot'), null);
+  await db.close();
+});
+
+test('only leftover export files are removed at launch, and one failure does not stop the rest', () => {
+  const removed: string[] = [];
+  const entry = (name: string, fail = false) => ({ name, delete: () => { if (fail) throw new Error('busy'); removed.push(name); } });
+  const count = removeStaleExports([
+    entry('house-signal-export-0f8fad5b-d9cb-469f-a165-70867728950e.json'), entry('house-signal-export-locked.json', true),
+    entry('house-signal-export-second.json'), entry('house-signal.sqlite'), entry('export.json'), entry('house-signal-export-folder'),
+  ]);
+  assert.equal(count, 2);
+  assert.deepEqual(removed, ['house-signal-export-0f8fad5b-d9cb-469f-a165-70867728950e.json', 'house-signal-export-second.json']);
 });

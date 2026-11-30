@@ -116,9 +116,9 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 ### - [ ] Task 10: Scrub local data properly (S6)
 **Description:** Checkpoint and truncate the WAL after clearing local data, exclude the database from iOS backup, and delete stale export files at launch.
 **Acceptance criteria:**
-- [ ] Sign-out runs a truncating WAL checkpoint after the wipe
-- [ ] Leftover `house-signal-export-*` files are removed on launch
-- [ ] iOS backup exclusion is set and confirmed on a device
+- [x] Sign-out runs a truncating WAL checkpoint after the wipe (also leaving, ended access, account switch, and at launch; best effort, so a busy database never fails the wipe)
+- [x] Leftover `house-signal-export-*` files are removed on launch (the `App.tsx` launch call has no automated test until task 29)
+- [ ] iOS backup exclusion is set and confirmed on a device (not done: it needs native code, such as a config plugin that sets `NSURLIsExcludedFromBackupKey`; moving the database to the cache folder would let iOS delete queued reports. Android already has `allowBackup: false`)
 **Verification:** `tests/sign-out.test.ts`, `tests/storage.test.ts`; `npm run check`; device check for backup flag
 **Dependencies:** None
 **Files:** `src/storage/expoDatabase.ts`, `src/auth/signOut.ts`, `App.tsx`, tests
