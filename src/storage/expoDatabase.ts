@@ -1,5 +1,5 @@
 import * as SQLite from 'expo-sqlite';
-import type { SqlDatabase, SqlExecutor, SqlValue } from './localStore';
+import { truncateLog, type SqlDatabase, type SqlExecutor, type SqlValue } from './localStore';
 
 function executor(db: Pick<SQLite.SQLiteDatabase, 'execAsync' | 'runAsync' | 'getFirstAsync' | 'getAllAsync'>): SqlExecutor {
   return {
@@ -14,6 +14,7 @@ export async function openHouseholdDatabase(): Promise<SqlDatabase> {
   const db = await SQLite.openDatabaseAsync('house-signal.sqlite');
   await db.execAsync('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;');
   const base = executor(db);
+  await truncateLog(base); // Finishes a truncation that a crash or a busy database interrupted.
   let tail: Promise<unknown> = Promise.resolve();
   return {
     ...base,

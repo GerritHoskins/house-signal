@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { authStorageKey, configurationError, secureStorage, supabase } from './src/auth/client';
 import { resetDamagedSession } from './src/auth/resetSession';
@@ -13,6 +13,7 @@ import type { Invitation, LocalState, Operation } from './src/domain/types';
 import { validateCardConfig } from './src/domain/rules';
 import { authError, createRemote, remoteError } from './src/remote/supabaseRemote';
 import { openHouseholdDatabase } from './src/storage/expoDatabase';
+import { removeStaleExports } from './src/storage/exportFiles';
 import { clearAllLocalData, LocalStore, type SqlDatabase } from './src/storage/localStore';
 import { SyncCoordinator, type SyncStatus } from './src/sync/coordinator';
 import { HouseSignalView } from './src/ui/HouseSignalView';
@@ -87,6 +88,11 @@ export default function App() {
     setLoading(false);
     void coordinator.current.sync();
   }, [getDatabase]);
+
+  useEffect(() => {
+    // An export is deleted after sharing; a crash or a killed app can leave household records in the cache.
+    try { removeStaleExports(new Directory(Paths.cache).list()); } catch { /* retried at the next launch */ }
+  }, []);
 
   useEffect(() => {
     if (!supabase) { setAuthReady(true); setLoading(false); return; }

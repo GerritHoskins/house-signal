@@ -26,6 +26,15 @@ CREATE TABLE IF NOT EXISTS hs_snapshot (id INTEGER PRIMARY KEY CHECK(id=1), body
 CREATE TABLE IF NOT EXISTS hs_outbox (ordinal INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT UNIQUE NOT NULL, operation TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','rejected','conflict')), error TEXT, created_at TEXT NOT NULL);
 PRAGMA user_version = 1;`;
 
+/**
+ * Deleted rows stay readable in the write-ahead log until it is checkpointed and truncated.
+ * The wipe is already committed when this runs, so a busy log never fails it; the next wipe
+ * or the next launch truncates the log instead.
+ */
+export async function truncateLog(db: SqlExecutor): Promise<void> {
+  try { await db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* retried by the next wipe or launch */ }
+}
+
 /** Called before exposing another account, including when no household has been opened yet. */
 export async function clearAllLocalData(db: SqlDatabase): Promise<void> {
   await db.transaction(async tx => {
@@ -34,8 +43,9 @@ export async function clearAllLocalData(db: SqlDatabase): Promise<void> {
     await tx.exec(SCHEMA);
     await tx.exec("DELETE FROM hs_snapshot; DELETE FROM hs_outbox; UPDATE hs_meta SET scope='',generation=generation+1,access_revoked=0 WHERE id=1;");
   });
-  // Best effort file-page cleanup is delegated to the caller's storage policy. Logical deletion
-  // and generation fencing above are authoritative; offline devices cannot be remotely erased.
+  await truncateLog(db);
+  // Logical deletion and generation fencing above are authoritative; file cleanup is best effort
+  // and offline devices cannot be remotely erased.
 }
 
 function canonical(value: unknown): string {
@@ -54,6 +64,7 @@ export class LocalStore {
   static async open(db: SqlDatabase, scope: LocalScope): Promise<LocalStore> {
     if (!scope.userId || !scope.householdId) throw new Error('Local data must belong to a person and household.');
     const key = JSON.stringify([scope.userId, scope.householdId]);
+    let wiped = false;
     const generation = await db.transaction(async tx => {
       const version = await tx.getFirst<{ user_version: number }>('PRAGMA user_version');
       if ((version?.user_version ?? 0) > 1) throw new Error('This database needs a newer app.');
@@ -66,10 +77,12 @@ export class LocalStore {
       if (meta.scope !== key) {
         await tx.exec('DELETE FROM hs_snapshot; DELETE FROM hs_outbox;');
         await tx.run('UPDATE hs_meta SET scope=?,generation=generation+1,access_revoked=0 WHERE id=1', [key]);
+        wiped = true;
         return meta.generation + 1;
       }
       return meta.generation;
     });
+    if (wiped) await truncateLog(db);
     return new LocalStore(db, { ...scope }, generation);
   }
 
@@ -155,7 +168,7 @@ export class LocalStore {
       if (!isActive()) throw new WriteCancelled();
       return true;
     });
-    if (changed) this.token = { ...this.token, generation: this.token.generation + 1 };
+    if (changed) { this.token = { ...this.token, generation: this.token.generation + 1 }; await truncateLog(this.db); }
     } catch (error) { if (!(error instanceof WriteCancelled)) throw error; }
   }
 
@@ -165,6 +178,7 @@ export class LocalStore {
       await tx.exec("DELETE FROM hs_snapshot; DELETE FROM hs_outbox; UPDATE hs_meta SET scope='',generation=generation+1,access_revoked=0 WHERE id=1;");
       // Keep the old instance invalid. Responses and taps from it cannot restore deleted data.
     });
+    await truncateLog(this.db);
   }
 
   /** Remove a visibly rejected local draft. Accepted history can only be corrected on the server. */
