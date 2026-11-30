@@ -136,6 +136,8 @@ export default function App() {
     store.current = null;
     setLocal(emptyState());
     setInvitation(null);
+    // The stopped coordinator can no longer correct its last status for the next account.
+    setStatus('idle');
     setLoading(true);
     void (async () => {
       const db = await getDatabase();

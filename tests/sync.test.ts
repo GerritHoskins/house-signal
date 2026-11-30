@@ -390,3 +390,25 @@ test('a server failure mid-queue still reconciles the operations accepted before
     assert.equal(state.outbox.length, 2);
   } finally { await db.close(); }
 });
+
+test('a server response older than the saved copy ends in a visible error, never a stuck syncing state', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot(4));
+    await store.enqueue(operation());
+    let uploads = 0;
+    const statuses: [SyncStatus, string?][] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => snapshot(3),
+      apply: async op => { uploads++; return { operationId: op.id, status: 'accepted', revision: 4, reason: null }; },
+    }, { onStatus: (status, detail) => statuses.push([status, detail]) });
+    await sync.sync();
+    assert.equal(statuses.at(-1)?.[0], 'error');
+    assert.match(statuses.at(-1)?.[1] ?? '', /older than the copy saved on this phone/);
+    assert.equal(uploads, 0, 'nothing is uploaded against a regressed server state');
+    const state = await store.read();
+    assert.equal(state.snapshot?.cursor, 4);
+    assert.equal(state.outbox[0]?.status, 'pending');
+  } finally { await db.close(); }
+});

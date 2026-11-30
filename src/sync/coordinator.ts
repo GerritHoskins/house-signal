@@ -37,6 +37,18 @@ export class SyncCoordinator {
 
   stop(): void { this.stopped = true; this.requestedAgain = false; }
 
+  /**
+   * Returns false when this run was retired and must end silently. The store also refuses a
+   * snapshot older than its own; while the run is still current that is a regressed server
+   * state, which must surface as an error instead of leaving the status at syncing.
+   */
+  private async save(snapshot: Snapshot, results: readonly OperationResult[], token: ReturnType<LocalStore['captureToken']>, active: () => Promise<boolean>): Promise<boolean> {
+    if (!await active()) return false;
+    if (await this.store.applySnapshot(snapshot, results, token, () => !this.stopped)) return true;
+    if (await active()) throw new Error('The household service returned data older than the copy saved on this phone. Try syncing again.');
+    return false;
+  }
+
   private async run(): Promise<void> {
     do {
       this.requestedAgain = false;
@@ -55,7 +67,7 @@ export class SyncCoordinator {
         }
         this.callbacks.onStatus?.('syncing');
         const before = await this.remote.pull(this.store.scope.householdId, local.snapshot?.cursor ?? 0);
-        if (!await active() || !await this.store.applySnapshot(before, [], token, () => !this.stopped)) return;
+        if (!await this.save(before, [], token, active)) return;
         await this.callbacks.onChange?.();
         const queued = (await this.store.read()).outbox.filter(entry => entry.status === 'pending');
         const results: OperationResult[] = [];
@@ -79,7 +91,7 @@ export class SyncCoordinator {
         if (reconcile) {
           try {
             const after = await this.remote.pull(this.store.scope.householdId, before.cursor);
-            if (!await active() || !await this.store.applySnapshot(after, results, token, () => !this.stopped)) return;
+            if (!await this.save(after, results, token, active)) return;
             await this.callbacks.onChange?.();
           } catch (error) {
             // Report the upload failure that came first; the retained operations retry idempotently.

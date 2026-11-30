@@ -40,11 +40,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/sync/coordinator.ts`, `tests/sync.test.ts`
 **Scope:** S
 
-### - [ ] Task 4: Close silent sync-status exits (C4)
+### - [x] Task 4: Close silent sync-status exits (C4)
 **Description:** Make `applySnapshot` distinguish "fenced" from "stale cursor", report the stale case as an error, and reset status to idle when the account scope changes.
 **Acceptance criteria:**
-- [ ] A stale cursor ends in an error status, never a stuck `syncing`
-- [ ] Switching account resets status so sign-in controls are not disabled by a leftover `offline`
+- [x] A stale cursor ends in an error status, never a stuck `syncing`
+- [x] Switching account resets status so sign-in controls are not disabled by a leftover `offline` (implemented in `App.tsx`; no automated test until task 29)
 **Verification:** new cases in `tests/sync.test.ts` and `tests/storage.test.ts`; `npm run check`
 **Dependencies:** Task 2
 **Files:** `src/storage/localStore.ts`, `src/sync/coordinator.ts`, `App.tsx`, tests
