@@ -19,17 +19,35 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      # Moderate findings in build tooling are deferred in docs/VERIFICATION.md; anything worse fails the build.
+      - name: Dependency advisories
+        run: npm audit --audit-level=high
       - run: npm run check
       - run: npx expo export --platform android --platform ios --output-dir .local/export
         env:
           CI: '1'
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Scan every commit for credentials
+        # gitleaks v8.30.1
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner
 
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17
+        # postgres:17, pinned so a retagged image cannot change the test database.
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_PASSWORD: house_signal_ci
           POSTGRES_DB: house_signal_test
