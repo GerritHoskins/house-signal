@@ -332,3 +332,29 @@ test('revocation cleanup storage failure rolls back and reports error without cl
     failCleanup = false;
   } finally { await db.close(); }
 });
+
+test('an already revoked household reports once and stays quiet on later sync triggers', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot());
+    const statuses: SyncStatus[] = [];
+    let pulls = 0;
+    const remote: SyncRemote = {
+      pull: async () => { pulls++; throw new SyncError('revoked', 'Membership removed'); },
+      apply: async () => { throw new Error('Must not upload after revocation.'); },
+    };
+    const sync = new SyncCoordinator(store, remote, { onStatus: status => statuses.push(status) });
+    await sync.sync();
+    assert.deepEqual(statuses, ['syncing', 'revoked']);
+    await sync.sync(); await sync.sync(); await sync.sync();
+    assert.deepEqual(statuses, ['syncing', 'revoked'], 'timer, foreground and network triggers must not re-raise the ended-access error');
+    assert.equal(pulls, 1);
+
+    const relaunched: SyncStatus[] = [];
+    const next = new SyncCoordinator(store, remote, { onStatus: status => relaunched.push(status) });
+    await next.sync(); await next.sync();
+    assert.deepEqual(relaunched, ['revoked'], 'a new app run learns the stored state once, without claiming to sync');
+    assert.equal(pulls, 1);
+  } finally { await db.close(); }
+});

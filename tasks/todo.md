@@ -20,11 +20,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/Dashboard.tsx`, `src/ui/format.ts`, one UI test
 **Scope:** S
 
-### - [ ] Task 2: Raise the revoked error only once (C2)
+### - [x] Task 2: Raise the revoked error only once (C2)
 **Description:** Check `accessRevoked` before emitting `syncing`, and set the "Household access ended" error only on the transition into revoked, so a dismissed banner stays dismissed.
 **Acceptance criteria:**
-- [ ] Repeated sync triggers after revocation emit no `syncing` status and no new error
-- [ ] The first revocation still shows the error once
+- [x] Repeated sync triggers after revocation emit no `syncing` status and no new error
+- [x] The first revocation still shows the error once
 **Verification:** new case in `tests/sync.test.ts`; `npm run check`
 **Dependencies:** None
 **Files:** `src/sync/coordinator.ts`, `App.tsx`, `tests/sync.test.ts`

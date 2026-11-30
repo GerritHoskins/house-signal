@@ -24,6 +24,8 @@ export class SyncCoordinator {
   private flight: Promise<void> | null = null;
   private requestedAgain = false;
   private stopped = false;
+  /** Ended access is reported once per coordinator; later triggers must not re-raise it. */
+  private revokedReported = false;
   constructor(private store: LocalStore, private remote: SyncRemote, private callbacks: SyncCallbacks = {}) {}
 
   sync(): Promise<void> {
@@ -46,9 +48,12 @@ export class SyncCoordinator {
       };
       try {
         if (!await active()) return;
-        this.callbacks.onStatus?.('syncing');
         const local = await this.store.read();
-        if (local.accessRevoked) { this.callbacks.onStatus?.('revoked'); return; }
+        if (local.accessRevoked) {
+          if (!this.revokedReported) { this.revokedReported = true; this.callbacks.onStatus?.('revoked'); }
+          return;
+        }
+        this.callbacks.onStatus?.('syncing');
         const before = await this.remote.pull(this.store.scope.householdId, local.snapshot?.cursor ?? 0);
         if (!await active() || !await this.store.applySnapshot(before, [], token, () => !this.stopped)) return;
         await this.callbacks.onChange?.();
@@ -74,6 +79,7 @@ export class SyncCoordinator {
           if (error instanceof SyncError && error.kind === 'revoked') {
             await this.store.markRevoked(message, token, () => !this.stopped);
             if (this.stopped) return;
+            this.revokedReported = true;
             this.callbacks.onStatus?.('revoked', message);
             await this.callbacks.onChange?.();
             return;
