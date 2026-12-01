@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Activity, Card, OutboxEntry } from '../domain/types';
 import { Body, Button, Caption, CardSymbol, ChangeFeedback, Disclosure, Heading, HouseArt, Icon, colors, serif, styles } from './components';
-import { actionText, cardEntries, clockDisagrees, dateTime, elapsed, nextReport, originalCardName, queuePresentation, reportBlock, reportedCardName, reportState, reportWording } from './format';
+import { actionText, activitiesByCard, cardEntries, clockDisagrees, dateTime, elapsed, nextReport, originalCardName, queuePresentation, reportBlock, reportedCardName, reportState, reportWording } from './format';
 import type { HouseSignalViewProps } from './types';
 
 export function QueueEntry({ entry, activities = [], actorName, compact = false, now = Date.now() }: {
@@ -37,11 +37,22 @@ export function QueueEntry({ entry, activities = [], actorName, compact = false,
   </View>;
 }
 
-export function Dashboard(props: HouseSignalViewProps & {
+type DashboardProps = HouseSignalViewProps & {
   onOpenCard(card: Card): void; onCreateCard(): void; now: number;
+  /** False while another tab covers Home; the dashboard then keeps its last render. */
+  active?: boolean;
   focusCardId?: string; retainedEditName?: string; onResumeEdit?(): void;
   onFocusCard?(heading: React.ElementRef<typeof Text>): void;
-}) {
+};
+const sameProps = (a: Record<string, unknown>, b: Record<string, unknown>) => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => Object.is(a[key], b[key]));
+};
+
+/** Renders only when shown and when one of its props changed, so editor keystrokes pass it by. */
+export const Dashboard = memo(DashboardView, (previous, next) => next.active === false || sameProps(previous, next));
+
+function DashboardView(props: DashboardProps) {
   const headingRefs = useRef(new Map<string, React.ElementRef<typeof Text>>());
   const focusedCard = useRef<string | null>(null);
   useEffect(() => {
@@ -55,6 +66,7 @@ export function Dashboard(props: HouseSignalViewProps & {
     return () => cancelAnimationFrame(frame);
   }, [props.focusCardId, props.local.outbox, props.local.snapshot?.cards, props.onFocusCard]);
   const snapshot = props.local.snapshot;
+  const history = useMemo(() => activitiesByCard(snapshot?.activities ?? []), [snapshot?.activities]);
   if (!snapshot) return null;
   const pending = props.local.outbox.filter(entry => entry.status === 'pending');
   const errors = props.local.outbox.filter(entry => entry.status !== 'pending');
@@ -91,7 +103,7 @@ export function Dashboard(props: HouseSignalViewProps & {
     </View> : null}
     <View style={localStyles.list}>
       {snapshot.cards.map((card, index) => {
-        const state = reportState(card, snapshot.activities, props.now);
+        const state = reportState(card, history.get(card.id) ?? [], props.now);
         const entries = cardEntries(props.local.outbox, card.id);
         const waiting = entries.filter(entry => entry.status === 'pending');
         const rejected = entries.filter(entry => entry.status !== 'pending');

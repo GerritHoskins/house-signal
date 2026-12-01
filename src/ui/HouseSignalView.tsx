@@ -36,6 +36,9 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
       (_x, y) => homeScroll.current?.scrollTo({ y: Math.max(0, y - 24), animated: false }),
       () => homeScroll.current?.scrollToEnd({ animated: false }));
   }, []);
+  const resumeEdit = useCallback(() => dispatch({ type: 'resume-edit' }), []);
+  const openExplore = useCallback(() => dispatch({ type: 'tab', tab: 'explore' }), []);
+  const openHistory = useCallback((card: { id: string }) => dispatch({ type: 'history', cardId: card.id }), []);
   const shared = !!props.session && !!props.local.snapshot && !props.local.accessRevoked;
   const recovering = !!props.sessionExpired || !!props.credentialFailure;
   const selectedCard = props.local.snapshot?.cards.find(card => card.id === nav.selectedCardId) ?? null;
@@ -147,8 +150,8 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
                 : nav.home === 'history' && selectedCard ? <CardHistory {...props} card={selectedCard} now={now} onClose={() => dispatch({ type: 'board' })}
                   editBlockedReason={nav.edit && nav.edit.id !== selectedCard.id ? `Finish editing ${nav.edit.name} first. Your draft is available from Home.` : undefined}
                   onEdit={() => dispatch({ type: 'edit', draft: nav.edit ?? makeEditorDraft(selectedCard, 'edit') })} />
-                  : <Dashboard {...props} now={now} focusCardId={nav.focusCardId ?? undefined} onFocusCard={scrollToCard} retainedEditName={nav.edit?.name} onResumeEdit={() => dispatch({ type: 'resume-edit' })}
-                    onCreateCard={() => dispatch({ type: 'tab', tab: 'explore' })} onOpenCard={card => dispatch({ type: 'history', cardId: card.id })} />}
+                  : <Dashboard {...props} now={now} active={nav.tab === 'home'} focusCardId={nav.focusCardId ?? undefined} onFocusCard={scrollToCard} retainedEditName={nav.edit?.name}
+                    onResumeEdit={resumeEdit} onCreateCard={openExplore} onOpenCard={openHistory} />}
             </MotionView>
           </ScrollView>
           <ScrollView ref={exploreScroll} style={nav.tab !== 'explore' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'explore'} importantForAccessibility={nav.tab === 'explore' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
