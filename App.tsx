@@ -192,7 +192,7 @@ export default function App() {
     if (!supabase || !householdId || local.accessRevoked) return;
     const channel = supabase.channel(`household-${householdId}`).on('postgres_changes', {
       event: '*', schema: 'public', table: 'households', filter: `id=eq.${householdId}`,
-    }, () => { void coordinator.current?.sync(); }).subscribe();
+    }, change => { void coordinator.current?.signal((change.new as { revision?: unknown } | null)?.revision); }).subscribe();
     return () => { void supabase?.removeChannel(channel); };
   }, [householdId, local.accessRevoked]);
 

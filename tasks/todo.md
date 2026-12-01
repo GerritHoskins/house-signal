@@ -185,11 +185,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/remote/supabaseRemote.ts`, `src/storage/localStore.ts`, `src/sync/coordinator.ts`, tests
 **Scope:** M
 
-### - [ ] Task 16: Ignore the app's own Realtime echo (P2)
+### - [x] Task 16: Ignore the app's own Realtime echo (P2)
 **Description:** Skip the Realtime-triggered sync when the local cursor is already at or past the event's revision.
 **Acceptance criteria:**
-- [ ] One report tap produces at most two snapshot calls
-- [ ] A partner's change still triggers a sync
+- [x] One report tap produces at most two snapshot calls (shown in `tests/sync-signal.test.ts` with a fake service; not yet counted on a device with a fetch wrapper)
+- [x] A partner's change still triggers a sync
 **Verification:** `tests/sync.test.ts`; count `hs_snapshot` calls per tap with a fetch wrapper [measure]
 **Dependencies:** Task 15
 **Files:** `App.tsx`, `src/sync/coordinator.ts`, `tests/sync.test.ts`
