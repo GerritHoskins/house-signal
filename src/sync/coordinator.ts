@@ -37,6 +37,22 @@ export class SyncCoordinator {
     return this.flight;
   }
 
+  /**
+   * A change signal naming the household revision it announces. The app's own writes come back
+   * as such a signal; once the running sync has saved that revision there is nothing to fetch.
+   */
+  async signal(revision: unknown): Promise<void> {
+    if (typeof revision === 'number' && Number.isSafeInteger(revision)) {
+      while (this.flight) await this.flight;
+      if (this.stopped) return;
+      try {
+        const { cursor } = await this.store.syncState();
+        if (cursor !== null && cursor >= revision) return;
+      } catch { /* The sync below reports unreadable storage. */ }
+    }
+    return this.sync();
+  }
+
   stop(): void { this.stopped = true; this.requestedAgain = false; }
 
   /**
