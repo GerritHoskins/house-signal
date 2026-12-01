@@ -412,3 +412,72 @@ test('a server response older than the saved copy ends in a visible error, never
     assert.equal(state.outbox[0]?.status, 'pending');
   } finally { await db.close(); }
 });
+
+
+test('an idle sync with nothing new writes no snapshot and announces no change', async () => {
+  const writes: string[] = [];
+  const db = nodeDatabase(':memory:', sql => { if (/hs_snapshot/.test(sql)) writes.push(sql); });
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot(4));
+    writes.length = 0;
+    let changes = 0;
+    const asked: number[] = [];
+    const statuses: SyncStatus[] = [];
+    const sync = new SyncCoordinator(store, {
+      pull: async () => { throw new Error('An idle sync must ask whether anything changed.'); },
+      pullIfChanged: async (_household, cursor) => { asked.push(cursor); return null; },
+      apply: async () => { throw new Error('Nothing is queued.'); },
+    }, { onChange: () => { changes++; }, onStatus: status => statuses.push(status) });
+    await sync.sync();
+    assert.deepEqual(asked, [4]);
+    assert.deepEqual(writes, []);
+    assert.equal(changes, 0);
+    assert.deepEqual(statuses, ['syncing', 'idle']);
+  } finally { await db.close(); }
+});
+
+test('queued reports still upload after an unchanged answer, and the first sync always asks for everything', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    const calls: string[] = [];
+    let revision = 1;
+    const remote: SyncRemote = {
+      pull: async (_household, cursor) => { calls.push(`pull ${cursor}`); return snapshot(revision, revision > 1 ? [activity()] : []); },
+      pullIfChanged: async (_household, cursor) => { calls.push(`ifChanged ${cursor}`); return cursor === revision ? null : snapshot(revision); },
+      apply: async op => { calls.push('apply'); revision = 2; return { operationId: op.id, status: 'accepted', revision: 2, reason: null }; },
+    };
+    let changes = 0;
+    const sync = new SyncCoordinator(store, remote, { onChange: () => { changes++; } });
+    await sync.sync();
+    assert.deepEqual(calls, ['pull 0'], 'without a saved copy the short answer is never requested');
+    await store.enqueue(operation());
+    calls.length = 0; changes = 0;
+    await sync.sync();
+    assert.deepEqual(calls, ['ifChanged 1', 'apply', 'pull 1']);
+    assert.equal(changes, 1);
+    const state = await store.read();
+    assert.equal(state.snapshot?.cursor, 2);
+    assert.equal(state.outbox.length, 0);
+  } finally { await db.close(); }
+});
+
+test('a full snapshot from a server that cannot answer unchanged is applied as before', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    await store.applySnapshot(snapshot(4));
+    let changes = 0;
+    const sync = new SyncCoordinator(store, {
+      pull: async () => snapshot(4),
+      pullIfChanged: async () => ({ ...snapshot(5, [activity({ revision: 5 })]), serverTime: '2026-11-08T09:00:00.000Z' }),
+      apply: async () => { throw new Error('Nothing is queued.'); },
+    }, { onChange: () => { changes++; } });
+    await sync.sync();
+    const state = await store.read();
+    assert.equal(state.snapshot?.cursor, 5);
+    assert.equal(state.lastSyncedAt, '2026-11-08T09:00:00.000Z');
+    assert.equal(changes, 1);
+  } finally { await db.close(); }
+});

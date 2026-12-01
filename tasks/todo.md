@@ -175,11 +175,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** new `supabase/migrations/*.sql`, `supabase/tests/backend.sql`, `docs/CONTRACT.md`
 **Scope:** M
 
-### - [ ] Task 15: Skip local work when nothing changed (P1)
+### - [x] Task 15: Skip local work when nothing changed (P1)
 **Description:** Teach the remote, store and coordinator to handle the unchanged result: no blob rewrite, no `onChange`, and read the outbox without parsing the snapshot.
 **Acceptance criteria:**
-- [ ] An idle sync performs no snapshot write and fires no `onChange`
-- [ ] A full snapshot from an older server is still applied correctly
+- [x] An idle sync performs no snapshot write and fires no `onChange` (the "last synced" time on Home therefore shows when the copy last changed, not the last idle check)
+- [x] A full snapshot from an older server is still applied correctly (a server without the flag answers PGRST202; the client then asks the old way for the rest of the session. Not yet observed against a live PostgREST)
 **Verification:** `tests/sync.test.ts`, `tests/storage.test.ts`, `tests/remote.test.ts`; `npm run check`
 **Dependencies:** Task 14
 **Files:** `src/remote/supabaseRemote.ts`, `src/storage/localStore.ts`, `src/sync/coordinator.ts`, tests

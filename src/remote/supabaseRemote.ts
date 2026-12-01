@@ -54,6 +54,20 @@ export function createRemote(client: SupabaseClient) {
     try { return await Promise.race([pending, deadline]); }
     finally { clearTimeout(timer); }
   };
+  const full = (data: any, householdId: string): Snapshot => {
+    if (!data?.household || data.household.id !== householdId || !Number.isSafeInteger(data.cursor) ||
+        !Array.isArray(data.cards) || !Array.isArray(data.activities) || !Array.isArray(data.members)) {
+      throw new Error('The server returned an invalid household snapshot.');
+    }
+    return data as Snapshot;
+  };
+  const pull = async (householdId: string, cursor: number): Promise<Snapshot> => {
+    const { data, error, status } = await request('hs_snapshot', { p_household_id: householdId, p_cursor: cursor });
+    if (error) throw remoteError({ ...error, status });
+    return full(data, householdId);
+  };
+  /** False once the server has shown it predates the unchanged answer. */
+  let canAnswerUnchanged = true;
   return {
     async apply(operation: Operation): Promise<OperationResult> {
       const { data, error, status } = await request('hs_apply_operation', { p_operation: operation });
@@ -63,14 +77,21 @@ export function createRemote(client: SupabaseClient) {
       }
       return data as OperationResult;
     },
-    async pull(householdId: string, cursor: number): Promise<Snapshot> {
-      const { data, error, status } = await request('hs_snapshot', { p_household_id: householdId, p_cursor: cursor });
-      if (error) throw remoteError({ ...error, status });
-      if (!data?.household || data.household.id !== householdId || !Number.isSafeInteger(data.cursor) ||
-          !Array.isArray(data.cards) || !Array.isArray(data.activities) || !Array.isArray(data.members)) {
-        throw new Error('The server returned an invalid household snapshot.');
+    pull,
+    /** Null when the household is still at `cursor`. Only for a caller that holds that copy. */
+    async pullIfChanged(householdId: string, cursor: number): Promise<Snapshot | null> {
+      if (!canAnswerUnchanged) return pull(householdId, cursor);
+      const { data, error, status } = await request('hs_snapshot',
+        { p_household_id: householdId, p_cursor: cursor, p_unchanged_ok: true });
+      if (error?.code === 'PGRST202') {
+        // The server has no function taking the flag. Ask the way it understands.
+        canAnswerUnchanged = false;
+        return pull(householdId, cursor);
       }
-      return data as Snapshot;
+      if (error) throw remoteError({ ...error, status });
+      if (data?.unchanged !== true) return full(data, householdId);
+      if (data.cursor !== cursor) throw new Error('The server returned an invalid household snapshot.');
+      return null;
     },
   };
 }
