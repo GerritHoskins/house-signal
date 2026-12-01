@@ -14,7 +14,7 @@ import { transformSync } from 'esbuild';
 type Props = Record<string, any>;
 type Element = { type: any; props: Props; key?: string | number };
 type Hook = { value?: any; deps?: unknown[]; cleanup?: () => void };
-type Instance = { type: any; hooks: Hook[]; cursor: number };
+type Instance = { type: any; hooks: Hook[]; cursor: number; props?: Props; result?: any; changed?: boolean };
 export interface UiNode { type: string; props: Props; hidden: boolean; path: string; value?: string; text: string }
 
 export class UiHarness {
@@ -31,6 +31,7 @@ export class UiHarness {
   private fragment = Symbol('Fragment');
   private componentIds = new WeakMap<object, number>();
   private nextComponentId = 0;
+  private renders = new Map<string, number>();
   nodes: UiNode[] = [];
   keyboardDismissals = 0;
   focusedField: string | null = null;
@@ -45,10 +46,15 @@ export class UiHarness {
   private react = {
     createElement: (type: any, props: Props | null, ...children: any[]): Element => ({ type, key: props?.key, props: { ...props, ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) } }),
     Fragment: this.fragment,
+    /** Like React.memo: an instance whose props compare equal keeps its last output. */
+    memo: (component: any, equal?: (previous: Props, next: Props) => boolean) => Object.assign((props: Props) => component(props), {
+      memoOf: component,
+      equal: equal ?? ((a: Props, b: Props) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.is(a[key], b[key]))),
+    }),
     useState: (initial: any) => {
-      const hook = this.hook();
+      const hook = this.hook(), owner = this.current!;
       if (!('value' in hook)) hook.value = typeof initial === 'function' ? initial() : initial;
-      return [hook.value, (next: any) => { const value = typeof next === 'function' ? next(hook.value) : next; if (!Object.is(value, hook.value)) { hook.value = value; this.dirty = true; } }];
+      return [hook.value, (next: any) => { const value = typeof next === 'function' ? next(hook.value) : next; if (!Object.is(value, hook.value)) { hook.value = value; owner.changed = true; this.dirty = true; } }];
     },
     useRef: (initial: any) => { const hook = this.hook(); return hook.value ??= { current: initial }; },
     useEffect: (effect: () => void | (() => void), deps?: unknown[]) => {
@@ -61,9 +67,9 @@ export class UiHarness {
     useMemo: (factory: () => any, deps: unknown[]) => { const hook = this.hook(); if (!this.sameDeps(hook.deps, deps)) { hook.value = factory(); hook.deps = deps; } return hook.value; },
     useCallback: (callback: any, deps: unknown[]) => this.react.useMemo(() => callback, deps),
     useReducer: (reducer: (state: any, action: any) => any, initial: any, init?: (value: any) => any) => {
-      const hook = this.hook();
+      const hook = this.hook(), owner = this.current!;
       if (!('value' in hook)) hook.value = init ? init(initial) : initial;
-      return [hook.value, (action: any) => { const next = reducer(hook.value, action); if (!Object.is(next, hook.value)) { hook.value = next; this.dirty = true; } }];
+      return [hook.value, (action: any) => { const next = reducer(hook.value, action); if (!Object.is(next, hook.value)) { hook.value = next; owner.changed = true; this.dirty = true; } }];
     },
   };
   private native = {
@@ -117,6 +123,8 @@ export class UiHarness {
     wrapper(localRequire, module, module.exports);
     return module.exports;
   }
+  /** How many times a component function has run, by its name. */
+  renderCount(name: string) { return this.renders.get(name) ?? 0; }
   mount(component: any, props: Props) { this.root = this.react.createElement(component, props); this.render(); }
   update(props: Props) { if (!this.root) throw new Error('Nothing is mounted.'); this.root = { ...this.root, props }; this.render(); }
   private textOf(value: any): string {
@@ -137,8 +145,14 @@ export class UiHarness {
       const key = `${keyedLocation}/component${id}`;
       const instance = this.instances.get(key) ?? { type: element.type, hooks: [], cursor: 0 };
       this.instances.set(key, instance); this.visited.add(key); instance.cursor = 0;
+      if (element.type.memoOf && instance.props && !instance.changed && element.type.equal(instance.props, element.props)) {
+        this.visit(instance.result, key, hidden); return;
+      }
+      const name = (element.type.memoOf ?? element.type).name;
+      this.renders.set(name, (this.renders.get(name) ?? 0) + 1);
       const previous = this.current; this.current = instance;
       const result = element.type(element.props); this.current = previous;
+      instance.props = element.props; instance.result = result; instance.changed = false;
       this.visit(result, key, hidden); return;
     }
     const style = this.flattenStyle(element.props.style);

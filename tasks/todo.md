@@ -195,12 +195,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `App.tsx`, `src/sync/coordinator.ts`, `tests/sync.test.ts`
 **Scope:** S
 
-### - [ ] Task 17: Make dashboard render cost independent of history size (P3)
+### - [x] Task 17: Make dashboard render cost independent of history size (P3)
 **Description:** Build a per-card index of activities once per snapshot, memoize the dashboard, and stop rendering Home while another tab is active.
 **Acceptance criteria:**
-- [ ] Per-card state comes from one pass over activities per snapshot
-- [ ] Typing in the editor does not re-render the dashboard
-- [ ] Displayed card state is unchanged
+- [x] Per-card state comes from one pass over activities per snapshot (two linear passes, so withdrawals filed under another card still reach their target)
+- [x] Typing in the editor does not re-render the dashboard (shown in the test harness; not yet measured with React Profiler on a device)
+- [x] Displayed card state is unchanged
 **Verification:** `tests/ui-presentation.test.ts`; `npm run check`; React Profiler with 10 cards and 5k activities [measure]
 **Dependencies:** None
 **Files:** `src/ui/Dashboard.tsx`, `src/ui/format.ts`, `src/ui/HouseSignalView.tsx`
