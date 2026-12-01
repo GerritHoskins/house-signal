@@ -164,12 +164,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 
 ## Phase 3: Performance
 
-### - [ ] Task 14: Let the server answer "unchanged" (P1, P5)
+### - [x] Task 14: Let the server answer "unchanged" (P1, P5)
 **Description:** In a new migration, make `hs_snapshot` return a small unchanged result when `p_cursor` equals the household revision, and take a shared lock instead of `FOR UPDATE` on the read path.
 **Acceptance criteria:**
-- [ ] A call with the current cursor returns no cards or activities
-- [ ] A call with an older cursor still returns a full, correct snapshot
-- [ ] Concurrent reads do not block a partner's write
+- [x] A call with the current cursor returns no cards or activities (only when the caller passes `p_unchanged_ok`, because installed builds already send their cursor and expect a full snapshot)
+- [x] A call with an older cursor still returns a full, correct snapshot
+- [ ] Concurrent reads do not block a partner's write (partly met: reads no longer block each other, but a write still waits for a read in progress. Removing the lock entirely would break the existing rule, tested in `concurrency.mjs`, that a read never skips a write in progress)
 **Verification:** `supabase/tests/backend.sql`, `supabase/tests/concurrency.mjs`; CI `database` job
 **Dependencies:** Tasks 6, 7 (migration order)
 **Files:** new `supabase/migrations/*.sql`, `supabase/tests/backend.sql`, `docs/CONTRACT.md`
