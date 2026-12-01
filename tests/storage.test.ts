@@ -213,3 +213,21 @@ test('only leftover export files are removed at launch, and one failure does not
   assert.equal(count, 2);
   assert.deepEqual(removed, ['house-signal-export-0f8fad5b-d9cb-469f-a165-70867728950e.json', 'house-signal-export-second.json']);
 });
+
+test('sync state reads the cursor and pending operations without parsing the saved snapshot', async () => {
+  const db = nodeDatabase();
+  try {
+    const store = await LocalStore.open(db, scope);
+    assert.deepEqual(await store.syncState(), { cursor: null, accessRevoked: false, pending: [] });
+    await store.applySnapshot(snapshot(4));
+    await store.enqueue(operation());
+    await store.enqueue(operation('40000000-0000-4000-8000-000000000002'));
+    await store.applySnapshot(snapshot(4), [{ operationId: ids.operation, status: 'rejected', revision: null, reason: 'No' }]);
+    await db.run("UPDATE hs_snapshot SET body='not json'");
+    const state = await store.syncState();
+    assert.equal(state.cursor, 4);
+    assert.deepEqual(state.pending.map(op => op.id), ['40000000-0000-4000-8000-000000000002']);
+    await store.markRevoked();
+    assert.deepEqual(await store.syncState(), { cursor: null, accessRevoked: true, pending: [] });
+  } finally { await db.close(); }
+});

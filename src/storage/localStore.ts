@@ -111,6 +111,18 @@ export class LocalStore {
     });
   }
 
+  /** What a sync needs before it talks to the server, without parsing the saved snapshot. */
+  async syncState(): Promise<{ cursor: number | null; accessRevoked: boolean; pending: Operation[] }> {
+    return this.db.transaction(async tx => {
+      if (!await this.matches(tx, this.token)) return { cursor: null, accessRevoked: false, pending: [] };
+      const meta = await tx.getFirst<Meta>('SELECT scope,generation,access_revoked FROM hs_meta WHERE id=1');
+      const snapshot = await tx.getFirst<{ cursor: number }>('SELECT cursor FROM hs_snapshot WHERE id=1');
+      const rows = await tx.getAll<{ operation: string }>("SELECT operation FROM hs_outbox WHERE status='pending' ORDER BY ordinal");
+      return { cursor: snapshot?.cursor ?? null, accessRevoked: Boolean(meta?.access_revoked),
+        pending: rows.map(row => JSON.parse(row.operation) as Operation) };
+    });
+  }
+
   async enqueue(operation: Operation): Promise<void> {
     if (operation.householdId !== this.scope.householdId) throw new Error('This action belongs to another household.');
     if (!operation.id) throw new Error('An action needs a stable operation identifier.');
