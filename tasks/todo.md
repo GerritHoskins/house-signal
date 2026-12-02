@@ -175,32 +175,32 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** new `supabase/migrations/*.sql`, `supabase/tests/backend.sql`, `docs/CONTRACT.md`
 **Scope:** M
 
-### - [ ] Task 15: Skip local work when nothing changed (P1)
+### - [x] Task 15: Skip local work when nothing changed (P1)
 **Description:** Teach the remote, store and coordinator to handle the unchanged result: no blob rewrite, no `onChange`, and read the outbox without parsing the snapshot.
 **Acceptance criteria:**
-- [ ] An idle sync performs no snapshot write and fires no `onChange`
-- [ ] A full snapshot from an older server is still applied correctly
+- [x] An idle sync performs no snapshot write and fires no `onChange` (the "last synced" time on Home therefore shows when the copy last changed, not the last idle check)
+- [x] A full snapshot from an older server is still applied correctly (a server without the flag answers PGRST202; the client then asks the old way for the rest of the session. Not yet observed against a live PostgREST)
 **Verification:** `tests/sync.test.ts`, `tests/storage.test.ts`, `tests/remote.test.ts`; `npm run check`
 **Dependencies:** Task 14
 **Files:** `src/remote/supabaseRemote.ts`, `src/storage/localStore.ts`, `src/sync/coordinator.ts`, tests
 **Scope:** M
 
-### - [ ] Task 16: Ignore the app's own Realtime echo (P2)
+### - [x] Task 16: Ignore the app's own Realtime echo (P2)
 **Description:** Skip the Realtime-triggered sync when the local cursor is already at or past the event's revision.
 **Acceptance criteria:**
-- [ ] One report tap produces at most two snapshot calls
-- [ ] A partner's change still triggers a sync
+- [x] One report tap produces at most two snapshot calls (shown in `tests/sync-signal.test.ts` with a fake service; not yet counted on a device with a fetch wrapper)
+- [x] A partner's change still triggers a sync
 **Verification:** `tests/sync.test.ts`; count `hs_snapshot` calls per tap with a fetch wrapper [measure]
 **Dependencies:** Task 15
 **Files:** `App.tsx`, `src/sync/coordinator.ts`, `tests/sync.test.ts`
 **Scope:** S
 
-### - [ ] Task 17: Make dashboard render cost independent of history size (P3)
+### - [x] Task 17: Make dashboard render cost independent of history size (P3)
 **Description:** Build a per-card index of activities once per snapshot, memoize the dashboard, and stop rendering Home while another tab is active.
 **Acceptance criteria:**
-- [ ] Per-card state comes from one pass over activities per snapshot
-- [ ] Typing in the editor does not re-render the dashboard
-- [ ] Displayed card state is unchanged
+- [x] Per-card state comes from one pass over activities per snapshot (two linear passes, so withdrawals filed under another card still reach their target)
+- [x] Typing in the editor does not re-render the dashboard (shown in the test harness; not yet measured with React Profiler on a device)
+- [x] Displayed card state is unchanged
 **Verification:** `tests/ui-presentation.test.ts`; `npm run check`; React Profiler with 10 cards and 5k activities [measure]
 **Dependencies:** None
 **Files:** `src/ui/Dashboard.tsx`, `src/ui/format.ts`, `src/ui/HouseSignalView.tsx`

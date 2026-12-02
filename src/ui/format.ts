@@ -123,6 +123,28 @@ export function queuePresentation(entry: OutboxEntry, activities: readonly Activ
   return { title: 'Report saved on this phone', subject, target, detail: 'Not shared yet. The last shared report is unchanged.' };
 }
 
+/**
+ * Groups history by card in one pass, so a card's state costs its own history and not the
+ * household's. A withdrawal or dismissal filed under another card is also listed with its
+ * target's card, which keeps `reportState` on a group equal to `reportState` on everything.
+ */
+export function activitiesByCard(activities: readonly Activity[]): Map<string, Activity[]> {
+  const groups = new Map<string, Activity[]>();
+  const cardOf = new Map<string, string>();
+  const add = (cardId: string, activity: Activity) => {
+    const group = groups.get(cardId);
+    if (group) group.push(activity); else groups.set(cardId, [activity]);
+  };
+  for (const activity of activities) { cardOf.set(activity.id, activity.cardId); add(activity.cardId, activity); }
+  for (const activity of activities) {
+    if (activity.targetId === null || activity.status !== 'accepted') continue;
+    if (activity.action !== 'corrected' && activity.action !== 'dismissed') continue;
+    const owner = cardOf.get(activity.targetId);
+    if (owner !== undefined && owner !== activity.cardId) add(owner, activity);
+  }
+  return groups;
+}
+
 export function reportState(card: Card, activities: Activity[], now = Date.now()) {
   const history = activities.filter(a => a.cardId === card.id).sort((a, b) => b.revision - a.revision || b.id.localeCompare(a.id));
   const corrected = new Set(history.filter(a => a.action === 'corrected' && a.status === 'accepted').map(a => a.targetId));

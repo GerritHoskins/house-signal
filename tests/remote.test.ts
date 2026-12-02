@@ -189,3 +189,29 @@ test('sign-in failures are explained without provider wording', () => {
   const unknown = authError({ code: 'unexpected_failure', status: 500, message: 'pq: connection refused' });
   assert.doesNotMatch(unknown.message, /pq:/);
 });
+
+test('an opted-in pull sends the flag and reports an unchanged household as null', async () => {
+  const sent: Record<string, unknown>[] = [];
+  let answer: unknown = { unchanged: true, cursor: 4, serverTime: '2026-11-07T08:01:00.000Z' };
+  const remote = createRemote(rpcClient(async (_name, args) => { sent.push(args); return ok(answer); }));
+  assert.equal(await remote.pullIfChanged(ids.household, 4), null);
+  assert.deepEqual(sent[0], { p_household_id: ids.household, p_cursor: 4, p_unchanged_ok: true });
+  answer = snapshot(5);
+  assert.deepEqual(await remote.pullIfChanged(ids.household, 4), snapshot(5));
+  answer = { unchanged: true, cursor: 5 };
+  await assert.rejects(remote.pullIfChanged(ids.household, 4), /invalid household snapshot/);
+  await assert.rejects(remote.pull(ids.household, 5), /invalid household snapshot/, 'a plain pull never accepts the short answer');
+});
+
+test('a server without the unchanged flag is asked the old way, once and from then on', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const remote = createRemote(rpcClient(async (_name, args) => {
+    sent.push(args);
+    return 'p_unchanged_ok' in args
+      ? { data: null, error: { message: 'Could not find the function public.hs_snapshot', code: 'PGRST202' }, status: 404 }
+      : ok(snapshot(4));
+  }));
+  assert.deepEqual(await remote.pullIfChanged(ids.household, 4), snapshot(4));
+  assert.deepEqual(await remote.pullIfChanged(ids.household, 4), snapshot(4));
+  assert.deepEqual(sent.map(args => 'p_unchanged_ok' in args), [true, false, false]);
+});

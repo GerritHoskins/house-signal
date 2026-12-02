@@ -3,6 +3,8 @@ import type { LocalStore } from '../storage/localStore';
 
 export interface SyncRemote {
   pull(householdId: string, cursor: number): Promise<Snapshot>;
+  /** Null when the household is still at `cursor`; asked only while that copy is saved here. */
+  pullIfChanged?(householdId: string, cursor: number): Promise<Snapshot | null>;
   apply(operation: Operation): Promise<OperationResult>;
 }
 export class SyncError extends Error {
@@ -35,6 +37,22 @@ export class SyncCoordinator {
     return this.flight;
   }
 
+  /**
+   * A change signal naming the household revision it announces. The app's own writes come back
+   * as such a signal; once the running sync has saved that revision there is nothing to fetch.
+   */
+  async signal(revision: unknown): Promise<void> {
+    if (typeof revision === 'number' && Number.isSafeInteger(revision)) {
+      while (this.flight) await this.flight;
+      if (this.stopped) return;
+      try {
+        const { cursor } = await this.store.syncState();
+        if (cursor !== null && cursor >= revision) return;
+      } catch { /* The sync below reports unreadable storage. */ }
+    }
+    return this.sync();
+  }
+
   stop(): void { this.stopped = true; this.requestedAgain = false; }
 
   /**
@@ -60,23 +78,29 @@ export class SyncCoordinator {
       };
       try {
         if (!await active()) return;
-        const local = await this.store.read();
+        const local = await this.store.syncState();
         if (local.accessRevoked) {
           if (!this.revokedReported) { this.revokedReported = true; this.callbacks.onStatus?.('revoked'); }
           return;
         }
         this.callbacks.onStatus?.('syncing');
-        const before = await this.remote.pull(this.store.scope.householdId, local.snapshot?.cursor ?? 0);
-        if (!await this.save(before, [], token, active)) return;
-        await this.callbacks.onChange?.();
-        const queued = (await this.store.read()).outbox.filter(entry => entry.status === 'pending');
+        const household = this.store.scope.householdId;
+        const before = local.cursor !== null && this.remote.pullIfChanged
+          ? await this.remote.pullIfChanged(household, local.cursor)
+          : await this.remote.pull(household, local.cursor ?? 0);
+        if (before) {
+          if (!await this.save(before, [], token, active)) return;
+          await this.callbacks.onChange?.();
+        } else if (!await active()) return;
+        // Nothing new: the saved copy stands, so nothing is rewritten or announced.
+        const queued = (await this.store.syncState()).pending;
         const results: OperationResult[] = [];
         let failure: { error: unknown } | null = null;
-        for (const entry of queued) {
+        for (const operation of queued) {
           if (!await active()) return;
           try {
-            const result = await this.remote.apply(entry.operation);
-            if (result.operationId !== entry.operation.id) throw new Error('The server acknowledged a different operation.');
+            const result = await this.remote.apply(operation);
+            if (result.operationId !== operation.id) throw new Error('The server acknowledged a different operation.');
             results.push(result);
           } catch (error) {
             // Stop at the first failure so later operations keep their order.
@@ -90,7 +114,7 @@ export class SyncCoordinator {
         const reconcile = results.length > 0 && !(failure && failure.error instanceof SyncError && failure.error.kind !== 'server');
         if (reconcile) {
           try {
-            const after = await this.remote.pull(this.store.scope.householdId, before.cursor);
+            const after = await this.remote.pull(household, before?.cursor ?? local.cursor ?? 0);
             if (!await this.save(after, results, token, active)) return;
             await this.callbacks.onChange?.();
           } catch (error) {
