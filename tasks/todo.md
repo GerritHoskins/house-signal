@@ -206,11 +206,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/Dashboard.tsx`, `src/ui/format.ts`, `src/ui/HouseSignalView.tsx`
 **Scope:** M
 
-### - [ ] Task 18: Cut SecureStore calls at startup (P4)
+### - [x] Task 18: Cut SecureStore calls at startup (P4)
 **Description:** Skip writes when the stored value is unchanged, move the household-key write after first paint, and cache the assembled session in memory.
 **Acceptance criteria:**
-- [ ] A relaunch with no changes performs no SecureStore writes before first content
-- [ ] Journal recovery behavior is unchanged
+- [x] A relaunch with no changes performs no SecureStore writes before first content (shown on the storage layer in `tests/auth.test.ts`; the `App.tsx` launch sequence itself has no test until task 29, and time to first content is not measured on a device)
+- [x] Journal recovery behavior is unchanged (existing recovery tests pass unedited; a pending journal still forces the full write)
 **Verification:** `tests/auth.test.ts`; `npm run check`; time to first content on a low-end Android device [measure]
 **Dependencies:** None
 **Files:** `src/auth/secureStorage.ts`, `App.tsx`, `tests/auth.test.ts`

@@ -6,15 +6,19 @@ function fixture(nativeUtf8 = false) {
   const values = new Map<string, string>();
   let sequence = 0;
   let failure: string | null = null;
+  const calls = { reads: 0, writes: 0 };
   const driver: SecureDriver = {
-    getItem: async key => values.get(key) ?? null,
+    getItem: async key => { calls.reads++; return values.get(key) ?? null; },
     setItem: async (key, value) => {
+      calls.writes++;
       if (key.includes(failure ?? '\u0000')) throw new Error('storage unavailable');
       values.set(key, nativeUtf8 ? Buffer.from(value, 'utf8').toString('utf8') : value);
     },
-    removeItem: async key => { values.delete(key); },
+    removeItem: async key => { calls.writes++; values.delete(key); },
   };
-  return { values, driver, storage: createSecureSessionStorage(driver, () => `generation-${++sequence}`), fail: (key: string) => { failure = key; } };
+  /** A new wrapper over the same stored values models the next app launch. */
+  const restart = () => createSecureSessionStorage(driver, () => `generation-${++sequence}`);
+  return { values, driver, calls, restart, storage: restart(), fail: (key: string) => { failure = key; } };
 }
 
 /** A stopped driver models process death: no catch/finally cleanup can reach storage. */
@@ -94,6 +98,72 @@ test('missing credentials fail explicitly instead of silently using a truncated 
   await f.storage.setItem('sb-session', 'x'.repeat(1000));
   f.values.delete('hs.sb-session.generation-1.1');
   await assert.rejects(f.storage.getItem('sb-session'), /incomplete/);
+});
+
+test('a relaunch that saves the same values performs no secure-store writes', async () => {
+  const f = fixture();
+  const session = JSON.stringify({ access_token: 'x'.repeat(1500) });
+  await f.storage.setItem('sb-session', session);
+  await f.storage.setItem('active-person', '{"userId":"u1","email":"a@example.com"}');
+  await f.storage.setItem('household.u1', 'h1');
+  const stored = new Map(f.values);
+  const relaunched = f.restart();
+  f.calls.writes = 0;
+  assert.equal(await relaunched.getItem('sb-session'), session);
+  await relaunched.setItem('active-person', '{"userId":"u1","email":"a@example.com"}');
+  assert.equal(await relaunched.getItem('household.u1'), 'h1');
+  await relaunched.setItem('household.u1', 'h1');
+  assert.equal(f.calls.writes, 0);
+  assert.deepEqual(f.values, stored);
+});
+
+test('a value is read from the keystore once, and again only after it changes', async () => {
+  const f = fixture();
+  await f.storage.setItem('sb-session', 'x'.repeat(1000));
+  const relaunched = f.restart();
+  assert.equal(await relaunched.getItem('sb-session'), 'x'.repeat(1000));
+  f.calls.reads = 0;
+  assert.equal(await relaunched.getItem('sb-session'), 'x'.repeat(1000));
+  assert.equal(f.calls.reads, 0);
+  await relaunched.setItem('sb-session', 'changed');
+  assert.equal(await relaunched.getItem('sb-session'), 'changed');
+  f.calls.reads = 0;
+  assert.equal(await relaunched.getItem('sb-session'), 'changed');
+  assert.equal(f.calls.reads, 0);
+  await relaunched.removeItem('sb-session');
+  assert.equal(await relaunched.getItem('sb-session'), null);
+  assert.equal(f.values.size, 0);
+});
+
+test('saving an unchanged value still finishes an interrupted cleanup', async () => {
+  const f = crashFixture();
+  await f.storage.setItem('sb-session', 'previous'.repeat(200));
+  f.crashAfter('set', 'hs.sb-session.manifest');
+  await assert.rejects(f.storage.setItem('sb-session', 'next'), /cleanup is pending/);
+  const restarted = f.restart();
+  await restarted.setItem('sb-session', 'next');
+  assert.equal(await restarted.getItem('sb-session'), 'next');
+  assert.equal(f.values.size, 2, 'the journal and the orphaned generation are gone');
+});
+
+test('saving the value an incomplete session should hold repairs it', async () => {
+  const f = fixture();
+  await f.storage.setItem('sb-session', 'x'.repeat(1000));
+  f.values.delete('hs.sb-session.generation-1.1');
+  const relaunched = f.restart();
+  await relaunched.setItem('sb-session', 'x'.repeat(1000));
+  assert.equal(await f.restart().getItem('sb-session'), 'x'.repeat(1000));
+});
+
+test('a failed write is not remembered as the saved value', async () => {
+  const f = fixture();
+  await f.storage.setItem('sb-session', 'previous');
+  f.fail('generation-2.0');
+  await assert.rejects(f.storage.setItem('sb-session', 'next'), /storage unavailable/);
+  assert.equal(await f.storage.getItem('sb-session'), 'previous');
+  f.fail('\u0001');
+  await f.storage.setItem('sb-session', 'next');
+  assert.equal(await f.restart().getItem('sb-session'), 'next');
 });
 
 test('concurrent updates are serialized and obsolete chunks are removed', async () => {
