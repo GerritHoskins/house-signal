@@ -60,7 +60,6 @@ export default function App() {
       if (generation !== epoch.current) return;
       await nextStore.applySnapshot(fresh);
     }
-    await secureStorage.setItem(householdKey(userId), householdId);
     if (generation !== epoch.current) return;
     const refresh = async () => {
       const next = await nextStore.read();
@@ -87,6 +86,9 @@ export default function App() {
     });
     setLoading(false);
     void coordinator.current.sync();
+    // Remembered after the household is on screen. A relaunch finds the same value and writes
+    // nothing; a failure only means the next launch asks the server which household to open.
+    if (generation === epoch.current) await secureStorage.setItem(householdKey(userId), householdId);
   }, [getDatabase]);
 
   useEffect(() => {
