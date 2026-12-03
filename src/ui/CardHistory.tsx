@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Activity, Card } from '../domain/types';
-import { Body, Button, Caption, CardSymbol, ConfirmDialog, Disclosure, Heading, Tag, colors, styles } from './components';
+import { Body, Button, Caption, CardSymbol, ConfirmDialog, Disclosure, Heading, ScreenTitle, Tag, colors, styles } from './components';
 import { actionText, cardEntries, clockDisagrees, dateTime, historyRelationship, originalCardName, reportedCardName, reportState, reportWording } from './format';
 import { QueueEntry } from './Dashboard';
 import type { HouseSignalViewProps } from './types';
 
-export function CardHistory(props: HouseSignalViewProps & { card: Card; onClose(): void; onEdit(): void; editBlockedReason?: string; now?: number }) {
+export function CardHistory(props: HouseSignalViewProps & { card: Card; onClose(): void; onEdit(): void; editBlockedReason?: string; now?: number; focusKey?: string | null }) {
   const [visible, setVisible] = useState(20);
   const [confirmation, setConfirmation] = useState<{ kind: 'correct' | 'resolve'; activity: Activity } | null>(null);
   const { fontScale } = useWindowDimensions();
@@ -26,7 +26,7 @@ export function CardHistory(props: HouseSignalViewProps & { card: Card; onClose(
     : 'The attempt stays in history. This saves a linked dismissal on this phone; it does not advance the shared laundry cycle or create a new activity report.'}` : '';
   return <>
     <Button title="Home" tone="quiet" onPress={props.onClose} accessibilityLabel="Back to Home" />
-    <View style={historyStyles.titleRow}><CardSymbol preset={card.preset} kind={card.kind} size={48} /><Text accessibilityRole="header" style={[styles.title, historyStyles.flexText]}>{card.name}</Text></View>
+    <View style={historyStyles.titleRow}><CardSymbol preset={card.preset} kind={card.kind} size={48} /><ScreenTitle focusKey={props.focusKey} style={historyStyles.flexText}>{card.name}</ScreenTitle></View>
     <View style={historyStyles.snapshot}>
       <Text accessibilityRole="header" style={styles.label}>Last shared report</Text>
       <Text style={historyStyles.report}>{state.last ? `Reported ${reportWording(state.last)}` : 'No report yet'}</Text>

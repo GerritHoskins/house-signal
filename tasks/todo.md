@@ -235,12 +235,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/HouseSignalView.tsx`, `src/ui/components.tsx`, `App.tsx`
 **Scope:** M
 
-### - [ ] Task 20: Move screen-reader focus on navigation (U2, U6)
+### - [x] Task 20: Move screen-reader focus on navigation (U2, U6)
 **Description:** Focus the new screen's header on each route change, restore focus on return, add `onAccessibilityEscape`, and handle Android back on the code-entry step.
 **Acceptance criteria:**
-- [ ] Opening history or the editor focuses its title
-- [ ] The VoiceOver escape gesture goes back or closes the dialog
-- [ ] Android back from the code-entry step returns to email entry
+- [x] Opening history or the editor focuses its title (every screen change does; leaving a history returns focus to that card; shown with test doubles, not with VoiceOver or TalkBack)
+- [x] The VoiceOver escape gesture goes back or closes the dialog (handlers are wired and tested; the gesture itself was not performed on a device)
+- [x] Android back from the code-entry step returns to email entry (tested with a back-handler double, not on a device)
 **Verification:** `tests/ui-navigation.test.ts`; `npm run check`; VoiceOver and TalkBack pass [device]
 **Dependencies:** None
 **Files:** `src/ui/HouseSignalView.tsx`, `src/ui/AccessScreens.tsx`, `src/ui/components.tsx`, `src/ui/navigation.ts`

@@ -80,6 +80,12 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
     ? nav.create ? nav.create.step === 'review' ? 'Review your new card' : nav.create.step === 'configure' ? 'Set up your card' : nav.create.name : 'Choose a card'
     : nav.home === 'board' ? props.local.snapshot?.household.name ?? 'Home' : nav.home === 'history' ? selectedCard?.name ?? 'Home' : nav.edit?.step === 'review' ? 'Review card changes' : 'Edit card';
   useEffect(() => { if (shared) AccessibilityInfo.announceForAccessibility(routeLabel); }, [shared, routeLabel, nav.tab]);
+  // Each screen change gets a new key, which moves screen-reader focus to that screen's title.
+  // The first screen keeps no key, so launch leaves focus to the system.
+  const route = nav.tab === 'home' ? `home:${homeStep}:${nav.selectedCardId ?? ''}` : nav.tab === 'explore' ? `explore:${exploreStep}` : 'household';
+  const visit = useRef({ route, count: 0 });
+  if (visit.current.route !== route) visit.current = { route, count: visit.current.count + 1 };
+  const focusKey = (tab: MainTab) => visit.current.count > 0 && nav.tab === tab && !recoveryOpen ? `${route}#${visit.current.count}` : null;
   const cancelEditor = useCallback((kind: 'create' | 'edit') => {
     if (props.busy) return;
     const draft = kind === 'create' ? nav.create : nav.edit;
@@ -92,18 +98,20 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
     const previous = draft && previousEditorStep(draft);
     if (previous) dispatch({ type: kind === 'create' ? 'update-create' : 'update-edit', draft: previous }); else cancelEditor(kind);
   }, [nav.create, nav.edit, props.busy, cancelEditor]);
+  /** One step back, for Android back and the VoiceOver escape gesture. False on the first screen. */
+  const goBack = useCallback((): boolean => {
+    if (recoveryOpen) { if (!props.busy) { Keyboard.dismiss(); setRecoveryOpen(false); } return true; }
+    if (nav.tab === 'explore' && nav.create) { backEditor('create'); return true; }
+    if (nav.tab === 'home' && nav.home === 'editor') { backEditor('edit'); return true; }
+    if (nav.tab === 'home' && nav.home === 'history') { dispatch({ type: 'board' }); return true; }
+    if (nav.tab !== 'home') { dispatch({ type: 'tab', tab: 'home' }); return true; }
+    return false;
+  }, [nav.tab, nav.home, nav.create, backEditor, recoveryOpen, props.busy]);
   useEffect(() => {
     if (!shared) return;
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (recoveryOpen) { if (!props.busy) { Keyboard.dismiss(); setRecoveryOpen(false); } return true; }
-      if (nav.tab === 'explore' && nav.create) { backEditor('create'); return true; }
-      if (nav.tab === 'home' && nav.home === 'editor') { backEditor('edit'); return true; }
-      if (nav.tab === 'home' && nav.home === 'history') { dispatch({ type: 'board' }); return true; }
-      if (nav.tab !== 'home') { dispatch({ type: 'tab', tab: 'home' }); return true; }
-      return false;
-    });
+    const listener = BackHandler.addEventListener('hardwareBackPress', goBack);
     return () => listener.remove();
-  }, [shared, nav.tab, nav.home, nav.create, backEditor, recoveryOpen, props.busy]);
+  }, [shared, goBack]);
 
   // A queued report is confirmed on its own card, so that notice gets no banner.
   const banner = <MessageBanner error={props.error} notice={props.notice?.startsWith('Saved on this phone.') ? null : props.notice} onDismiss={props.onClearMessage} />;
@@ -122,7 +130,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
     </Pressable>)}
   </View>;
   const editProps = (kind: 'create' | 'edit', draft: EditorDraftState) => ({
-    card: kind === 'edit' ? editingCard : null, draft, busy: props.busy,
+    card: kind === 'edit' ? editingCard : null, draft, busy: props.busy, focusKey: focusKey(kind === 'edit' ? 'home' : 'explore'),
     onChange: (next: EditorDraftState) => dispatch({ type: kind === 'create' ? 'update-create' : 'update-edit', draft: next }),
     onSave: props.onSaveCard,
     onSaved: () => dispatch({ type: kind === 'create' ? 'saved-create' : 'saved-edit', cardId: draft.id! }),
@@ -131,7 +139,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
   const refresh = <RefreshControl refreshing={pullRefreshing} tintColor={colors.primary} enabled={refreshEnabled} onRefresh={pullToRefresh} />;
 
   return <SafeAreaView style={styles.page} edges={['top', 'bottom', 'left', 'right']}>
-    <View ref={keyboardContainer} style={shell.fill} onLayout={() => {
+    <View ref={keyboardContainer} style={shell.fill} onAccessibilityEscape={shared ? () => { goBack(); } : undefined} onLayout={() => {
       keyboardContainer.current?.measureInWindow((_x, y) => setKeyboardOffset(y));
     }}>
     <KeyboardAvoidingView style={shell.fill} behavior="padding" keyboardVerticalOffset={keyboardOffset}>
@@ -146,10 +154,10 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
             {nav.tab === 'home' ? notices : null}
             <MotionView transitionKey={`${nav.tab}:${homeStep}:${nav.selectedCardId ?? ''}`} nested={nav.home !== 'board'}>
               {nav.home === 'editor' && nav.edit && editingCard ? <CardEditor {...editProps('edit', nav.edit)} />
-                : nav.home === 'history' && selectedCard ? <CardHistory {...props} card={selectedCard} now={now} onClose={() => dispatch({ type: 'board' })}
+                : nav.home === 'history' && selectedCard ? <CardHistory {...props} card={selectedCard} now={now} focusKey={focusKey('home')} onClose={() => dispatch({ type: 'board' })}
                   editBlockedReason={nav.edit && nav.edit.id !== selectedCard.id ? `Finish editing ${nav.edit.name} first. Your draft is available from Home.` : undefined}
                   onEdit={() => dispatch({ type: 'edit', draft: nav.edit ?? makeEditorDraft(selectedCard, 'edit') })} />
-                  : <Dashboard {...props} now={now} active={nav.tab === 'home'} focusCardId={nav.focusCardId ?? undefined} onFocusCard={scrollToCard} retainedEditName={nav.edit?.name}
+                  : <Dashboard {...props} now={now} active={nav.tab === 'home'} focusKey={nav.focusCardId ? null : focusKey('home')} focusCardId={nav.focusCardId ?? undefined} onFocusCard={scrollToCard} retainedEditName={nav.edit?.name}
                     onResumeEdit={resumeEdit} onCreateCard={openExplore} onOpenCard={openHistory} />}
             </MotionView>
           </ScrollView>
@@ -157,13 +165,13 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
             {nav.tab === 'explore' ? notices : null}
             <MotionView transitionKey={`${nav.tab}:${exploreStep}`} nested={!!nav.create}>
               <View style={nav.create ? shell.hidden : undefined} accessibilityElementsHidden={!!nav.create} importantForAccessibility={nav.create ? 'no-hide-descendants' : 'auto'}>
-                <Explore busy={props.busy} onChoose={template => dispatch({ type: 'create', draft: makeEditorDraft({ ...template.config, id: Crypto.randomUUID() }) })} />
+                <Explore busy={props.busy} focusKey={nav.create ? null : focusKey('explore')} onChoose={template => dispatch({ type: 'create', draft: makeEditorDraft({ ...template.config, id: Crypto.randomUUID() }) })} />
               </View>
               {nav.create ? <CardEditor {...editProps('create', nav.create)} /> : null}
             </MotionView>
           </ScrollView>
           <ScrollView style={nav.tab !== 'household' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'household'} importantForAccessibility={nav.tab === 'household' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={refresh}>
-            {nav.tab === 'household' ? notices : null}<MotionView transitionKey={nav.tab}><HouseholdSettings {...props} /></MotionView>
+            {nav.tab === 'household' ? notices : null}<MotionView transitionKey={nav.tab}><HouseholdSettings {...props} focusKey={focusKey('household')} /></MotionView>
           </ScrollView>
           {Platform.OS === 'android' && props.notice?.startsWith('Saved on this phone.') ? <Text accessibilityLiveRegion="polite" style={shell.liveMessage}>{props.notice}</Text> : null}
           {banner}
@@ -173,7 +181,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
       {recovering ? <ScrollView style={[shell.fill, !recoveryOpen && shell.hidden]} accessibilityElementsHidden={!recoveryOpen} importantForAccessibility={recoveryOpen ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Button title="Keep recording" tone="quiet" disabled={props.busy} onPress={() => { Keyboard.dismiss(); setRecoveryOpen(false); }} />
         {props.error ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.errorText}>{props.error}</Text> : null}
-        <AuthScreen {...props} />
+        <AuthScreen {...props} active={recoveryOpen} />
       </ScrollView> : null}</>}
       <ConfirmDialog visible={!!discard} title="Discard this draft?" message="Your unconfirmed changes will be lost. Nothing has been recorded or shared."
         confirmLabel="Discard draft" cancelLabel="Keep editing" danger onCancel={() => setDiscard(null)}

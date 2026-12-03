@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { suggestTemplates } from '../domain/templates';
-import { Body, Button, Caption, CardSymbol, Disclosure, Field, Heading, colors, styles } from './components';
+import { Body, Button, Caption, CardSymbol, Disclosure, Field, Heading, ScreenTitle, colors, styles } from './components';
 import { cardTemplates, type CardTemplate } from './editorState';
 
-export function Explore({ busy, onChoose }: { busy: boolean; onChoose(template: CardTemplate): void }) {
+export function Explore({ busy, onChoose, focusKey }: { busy: boolean; onChoose(template: CardTemplate): void; focusKey?: string | null }) {
   const { width, fontScale } = useWindowDimensions();
   const singleColumn = width < 360 || fontScale > 1.2;
   const [description, setDescription] = useState('');
@@ -17,7 +17,7 @@ export function Explore({ busy, onChoose }: { busy: boolean; onChoose(template: 
   };
   return <>
     <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.title}>Choose a card</Text>
+      <ScreenTitle focusKey={focusKey}>Choose a card</ScreenTitle>
       <Body>A few small ways to leave a useful note for each other.</Body>
     </View>
     <View style={explore.grid}>

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeEditorDraft } from '../src/ui/editorState';
 import { initialNavigation, navigationReducer } from '../src/ui/navigation';
+import { UiHarness } from './ui-harness';
+import type { HouseSignalViewProps } from '../src/ui/types';
 
 const draft = (id: string, mode: 'create' | 'edit') => makeEditorDraft({ id, name: id, kind: 'event', preset: 'custom', actionLabel: 'Report done', freshnessHours: null }, mode);
 test('tab switches preserve independent creation and editing journeys and values', () => {
@@ -51,4 +53,77 @@ test('late native input updates preserve the selected tab and cannot resurrect a
   assert.equal(state.tab, 'household'); assert.equal(state.create?.name, 'Last input');
   state = navigationReducer(state, { type: 'discard-create' });
   assert.equal(navigationReducer(state, { type: 'update-create', draft: create }), state);
+});
+
+function viewProps(): HouseSignalViewProps {
+  const noop = async () => {};
+  return { configured: true, loading: false, busy: false, session: { userId: 'alex', email: 'alex@example.test' },
+    local: { snapshot: { household: { id: 'home', name: 'Maple House', ownerId: 'alex', revision: 1 }, members: [{ id: 'alex', displayName: 'Alex', role: 'owner' }],
+      cards: [{ id: 'plants', householdId: 'home', name: 'Kitchen herbs', kind: 'last_done', preset: 'plants', actionLabel: 'Report watered', freshnessHours: null, revision: 1, cycleId: null, phase: 'idle' }],
+      activities: [], cursor: 1, serverTime: '2026-11-07T12:00:00Z' }, outbox: [], lastSyncedAt: null, accessRevoked: false },
+    syncing: false, online: true, error: null, notice: null, invitation: null,
+    onSendCode: noop, onVerifyCode: noop, onCreateHousehold: noop, onJoinHousehold: noop, onSaveCard: noop, onReport: noop, onCorrect: noop, onResolve: noop,
+    onSync: noop, onInvite: noop, onRevokeInvites: noop, onRemoveMember: noop, onLeave: noop, onExport: noop, onDeleteHousehold: noop, onDeleteAccount: noop, onSignOut: noop, onResetLocalSession: noop, onClearMessage() {},
+  };
+}
+test('returning from a card history asks Home to focus that card, and a tab change lets go of it', () => {
+  let state = navigationReducer(initialNavigation(), { type: 'history', cardId: 'plants' });
+  state = navigationReducer(state, { type: 'board' });
+  assert.equal(state.home, 'board'); assert.equal(state.focusCardId, 'plants');
+  assert.equal(navigationReducer(state, { type: 'board' }).focusCardId, null);
+  assert.equal(navigationReducer(state, { type: 'tab', tab: 'household' }).focusCardId, null);
+});
+test('each new screen takes screen-reader focus on its title, and going back restores it', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx');
+  ui.mount(HouseSignalView, viewProps());
+  assert.equal(ui.accessibilityFocus.length, 0, 'launch leaves focus to the system');
+  const moved = (text: string) => { const count = ui.accessibilityFocus.length; return () => { assert.equal(ui.accessibilityFocus.length, count + 1, text); assert.equal(ui.focusedText(), text); }; };
+  let check = moved('Kitchen herbs'); ui.press('View Kitchen herbs history'); check();
+  assert.match(ui.text(), /Shared history/);
+  check = moved('Edit card details'); ui.press('Edit card details'); check();
+  check = moved('Kitchen herbs'); assert.equal(ui.back(), true); check();
+  assert.match(ui.text(), /Shared history/);
+  check = moved('Kitchen herbs'); assert.equal(ui.back(), true); check();
+  assert.doesNotMatch(ui.text(), /Shared history/);
+  check = moved('Your household'); ui.press('Household'); check();
+  check = moved('Choose a card'); ui.press('Explore'); check();
+  check = moved('Maple House'); ui.press('Home'); check();
+  assert.equal(ui.back(), false, 'back on the Home board leaves the app');
+  ui.press('Household'); check = moved('Maple House'); ui.press('Home'); check();
+  ui.press('Explore'); const before = ui.accessibilityFocus.length;
+  ui.press('Plants. A small note for the green things you share.');
+  assert.equal(ui.accessibilityFocus.length, before + 1, 'only the opened template takes focus'); assert.notEqual(ui.focusedText(), 'Choose a card');
+  ui.dispose();
+});
+test('the escape gesture goes back one step and closes an open dialog', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx');
+  ui.mount(HouseSignalView, viewProps());
+  ui.press('View Kitchen herbs history'); ui.press('Edit card details'); ui.fill('Card name', 'Window herbs');
+  ui.escape(); assert.match(ui.text(), /Discard this draft\?/);
+  ui.escape(); assert.doesNotMatch(ui.text(), /Discard this draft\?/); assert.equal(ui.find('Card name', 'TextInput').value, 'Window herbs');
+  ui.press('Household'); ui.escape(); assert.match(ui.text(), /Window herbs|Edit card details/);
+  ui.dispose();
+});
+test('back and escape on the code step return to email entry instead of leaving the app', async () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx');
+  ui.mount(HouseSignalView, { ...viewProps(), session: null, local: { snapshot: null, outbox: [], lastSyncedAt: null, accessRevoked: false } });
+  assert.equal(ui.back(), false, 'the email step is the first screen');
+  ui.fill('Your email', 'alex@example.test'); ui.press('Send sign-in code'); await ui.settle();
+  ui.fill('Sign-in code', '123456');
+  assert.equal(ui.back(), true); assert.equal(ui.find('Your email', 'TextInput').value, 'alex@example.test');
+  assert.equal(ui.back(), false);
+  ui.press('Send sign-in code'); await ui.settle(); ui.escape();
+  assert.equal(ui.find('Your email', 'TextInput').value, 'alex@example.test');
+  ui.dispose();
+});
+test('a reconnect form left on its code step does not capture back while the board is shown', async () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx');
+  ui.mount(HouseSignalView, { ...viewProps(), sessionExpired: true });
+  ui.press('Reconnect your account'); ui.press('Send sign-in code'); await ui.settle(); ui.fill('Sign-in code', '123456');
+  ui.press('Keep recording');
+  assert.equal(ui.back(), false, 'the board is the first screen');
+  ui.press('Reconnect your account'); assert.equal(ui.find('Sign-in code', 'TextInput').value, '123456');
+  assert.equal(ui.back(), true); assert.equal(ui.find('Send sign-in code').props.disabled, false);
+  assert.equal(ui.back(), true); assert.match(ui.text(), /Maple House/);
+  ui.dispose();
 });
