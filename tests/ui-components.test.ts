@@ -82,3 +82,35 @@ test('cancelling a household switch never calls the destructive scope-changing a
   assert.match(ui.text(), /Switch households\?/); assert.equal(creates, 0); ui.press('Keep retained changes'); await ui.settle();
   assert.equal(creates, 0); assert.match(ui.text(), /Kitchen plants/); assert.match(ui.text(), /Report misted/); assert.equal(input.local.outbox.length, 1); ui.dispose();
 });
+
+/** The banner must not be inside a scroll view, and must not take part in the layout of what is. */
+function assertPinned(ui: UiHarness, where: string) {
+  const dismiss = ui.find('Dismiss message');
+  const scrolls = ui.nodes.filter(node => node.type === 'ScrollView');
+  assert.ok(scrolls.length > 0, where);
+  assert.ok(scrolls.every(scroll => !dismiss.path.startsWith(`${scroll.path}/`)), `${where}: feedback scrolls with the page`);
+  const layer = ui.nodes.filter(node => !node.hidden && dismiss.path.startsWith(`${node.path}/`))
+    .find(node => Object.assign({}, ...[node.props.style].flat(3).filter(Boolean)).position === 'absolute');
+  assert.ok(layer, `${where}: feedback takes part in page layout`);
+}
+test('action feedback is pinned over the page on every tab instead of scrolling with it', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx'); const input = props();
+  ui.mount(HouseSignalView, { ...input, error: 'The report could not be saved.' });
+  for (const tab of ['Home', 'Explore', 'Household']) {
+    ui.press(tab); assert.match(ui.text(), /The report could not be saved\./); assertPinned(ui, tab);
+  }
+  ui.update({ ...input, notice: 'Outstanding invitations revoked.' });
+  assert.match(ui.text(), /Outstanding invitations revoked\./); assertPinned(ui, 'notice');
+  ui.update({ ...input, notice: 'Saved on this phone. Sharing is pending until the server accepts it.' });
+  assert.throws(() => ui.find('Dismiss message'), /found 0/);
+  ui.dispose();
+});
+test('feedback is pinned on the sign-in and setup screens and its button dismisses it', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx'); const input = props(); let cleared = 0;
+  input.local = { snapshot: null, outbox: [], accessRevoked: false, lastSyncedAt: null };
+  input.onClearMessage = () => { cleared++; };
+  ui.mount(HouseSignalView, { ...input, error: 'Invitation unavailable.' });
+  assertPinned(ui, 'setup'); ui.press('Dismiss message'); assert.equal(cleared, 1);
+  ui.update({ ...input, session: null, error: 'That code did not work.' }); assertPinned(ui, 'sign-in');
+  ui.dispose();
+});
