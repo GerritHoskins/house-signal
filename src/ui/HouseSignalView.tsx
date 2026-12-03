@@ -8,7 +8,7 @@ import { CardHistory } from './CardHistory';
 import { Dashboard } from './Dashboard';
 import { Explore } from './Explore';
 import { HouseholdSettings } from './HouseholdSettings';
-import { Body, Button, Caption, ConfirmDialog, Heading, HouseArt, Icon, MotionView, Panel, colors, styles } from './components';
+import { Body, Button, Caption, ConfirmDialog, Heading, HouseArt, Icon, MessageBanner, MotionView, Panel, colors, styles } from './components';
 import { editorDirty, makeEditorDraft, previousEditorStep, type EditorDraftState } from './editorState';
 import { initialNavigation, navigationReducer, type MainTab } from './navigation';
 import type { HouseSignalViewProps } from './types';
@@ -105,9 +105,9 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
     return () => listener.remove();
   }, [shared, nav.tab, nav.home, nav.create, backEditor, recoveryOpen, props.busy]);
 
+  // A queued report is confirmed on its own card, so that notice gets no banner.
+  const banner = <MessageBanner error={props.error} notice={props.notice?.startsWith('Saved on this phone.') ? null : props.notice} onDismiss={props.onClearMessage} />;
   const notices = <>
-    {props.error ? <View style={[styles.panel, styles.error]} accessibilityLiveRegion="assertive"><Text accessibilityRole="alert" style={styles.errorText}>{props.error}</Text><Button title="Dismiss message" tone="quiet" onPress={props.onClearMessage} /></View>
-      : props.notice && !props.notice.startsWith('Saved on this phone.') ? <View style={[styles.panel, styles.notice]} accessibilityLiveRegion="polite"><Body>{props.notice}</Body><Button title="Dismiss message" tone="quiet" onPress={props.onClearMessage} /></View> : null}
     {recovering && shared ? <View style={[styles.panel, { backgroundColor: colors.warningSoft }]}>
       <Heading>{props.credentialFailure ? 'Reconnect your account' : 'Sign in to share'}</Heading>
       <Body>Your saved copy and phone-only changes remain here. You can keep recording while you reconnect.</Body>
@@ -135,12 +135,11 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
       keyboardContainer.current?.measureInWindow((_x, y) => setKeyboardOffset(y));
     }}>
     <KeyboardAvoidingView style={shell.fill} behavior="padding" keyboardVerticalOffset={keyboardOffset}>
-      {!shared || props.loading || !props.configured ? <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {notices}
+      {!shared || props.loading || !props.configured ? <View style={shell.fill}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {props.loading ? <Panel><ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading household" /><Heading>Opening your household…</Heading><Caption>Checking the saved copy and your sign-in session.</Caption></Panel>
           : !props.configured ? <><HouseArt /><Text accessibilityRole="header" style={styles.title}>A home, a few shared moments.</Text><Panel><Heading>This build is not connected yet</Heading><Body>Your household service must be configured before you can sign in or share reports.</Body><Caption>Ask the person setting up HouseSignal for the configured private installation. No activity has been recorded.</Caption></Panel></>
             : !props.session ? <AuthScreen {...props} /> : <>{recovering ? <AuthScreen {...props} /> : null}<SetupScreen {...props} /></>}
-      </ScrollView> : <><View style={[shell.fill, expanded && shell.horizontal, recoveryOpen && shell.hidden]} accessibilityElementsHidden={recoveryOpen} importantForAccessibility={recoveryOpen ? 'no-hide-descendants' : 'auto'}>
+      </ScrollView>{banner}</View> : <><View style={[shell.fill, expanded && shell.horizontal, recoveryOpen && shell.hidden]} accessibilityElementsHidden={recoveryOpen} importantForAccessibility={recoveryOpen ? 'no-hide-descendants' : 'auto'}>
         {expanded ? navigation : null}
         <View style={shell.fill}>
           <ScrollView ref={homeScroll} style={nav.tab !== 'home' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'home'} importantForAccessibility={nav.tab === 'home' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={nav.home === 'board' ? refresh : undefined}>
@@ -167,6 +166,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
             {nav.tab === 'household' ? notices : null}<MotionView transitionKey={nav.tab}><HouseholdSettings {...props} /></MotionView>
           </ScrollView>
           {Platform.OS === 'android' && props.notice?.startsWith('Saved on this phone.') ? <Text accessibilityLiveRegion="polite" style={shell.liveMessage}>{props.notice}</Text> : null}
+          {banner}
         </View>
         {!expanded ? navigation : null}
       </View>

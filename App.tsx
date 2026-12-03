@@ -16,6 +16,7 @@ import { openHouseholdDatabase } from './src/storage/expoDatabase';
 import { removeStaleExports } from './src/storage/exportFiles';
 import { clearAllLocalData, LocalStore, type SqlDatabase } from './src/storage/localStore';
 import { SyncCoordinator, type SyncStatus } from './src/sync/coordinator';
+import { createDismissedErrors } from './src/sync/dismissedErrors';
 import { HouseSignalView } from './src/ui/HouseSignalView';
 import type { HouseSignalActions } from './src/ui/types';
 
@@ -44,6 +45,7 @@ export default function App() {
   const epoch = useRef(0);
   const activeUser = useRef<string | null>(null);
   const explicitSignOut = useRef(false);
+  const dismissedErrors = useRef(createDismissedErrors()).current;
   const getDatabase = useCallback(() => database.current ??= openHouseholdDatabase(), []);
 
   const attachHousehold = useCallback(async (userId: string, householdId: string, generation: number, reauthorize = false) => {
@@ -79,9 +81,12 @@ export default function App() {
       onStatus: (next, detail) => {
         if (generation !== epoch.current) return;
         setStatus(next);
-        if (next === 'session-expired') { setReauthRequired(true); setError('Your session has expired. Queued reports remain on this phone. Re-enter your email code to reconnect.'); }
-        else if (next === 'revoked') setError('Household access ended. Cached shared records were cleared and queued reports were rejected.');
-        else if (next === 'error') setError(detail ?? 'Synchronization failed. Your reports remain queued.');
+        // Every background retry reports the same failure; a dismissed one stays dismissed.
+        const report = (text: string) => { if (dismissedErrors.shows(text)) setError(text); };
+        if (next === 'idle') dismissedErrors.reset();
+        else if (next === 'session-expired') { setReauthRequired(true); report('Your session has expired. Queued reports remain on this phone. Re-enter your email code to reconnect.'); }
+        else if (next === 'revoked') report('Household access ended. Cached shared records were cleared and queued reports were rejected.');
+        else if (next === 'error') report(detail ?? 'Synchronization failed. Your reports remain queued.');
       },
     });
     setLoading(false);
@@ -315,6 +320,7 @@ export default function App() {
       } });
     })(),
     onSync: run(async () => {
+      dismissedErrors.reset();
       if (coordinator.current && !local.accessRevoked) await coordinator.current.sync();
       else if (userId) {
         const id = await rpc<string | null>('hs_current_household');
@@ -366,7 +372,7 @@ export default function App() {
         ? 'Signed out on this phone. Cached records and pending reports were erased. Server sign-out could not be confirmed.'
         : 'Signed out. Cached records and pending reports were erased from this phone.');
     }),
-    onClearMessage: () => { setError(null); setNotice(null); },
+    onClearMessage: () => { dismissedErrors.dismiss(error); setError(null); setNotice(null); },
   };
 
   return <SafeAreaProvider>

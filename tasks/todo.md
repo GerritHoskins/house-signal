@@ -224,12 +224,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 
 ## Phase 4: UX and accessibility
 
-### - [ ] Task 19: Show feedback where the user is looking (U1, U8)
+### - [x] Task 19: Show feedback where the user is looking (U1, U8)
 **Description:** Pin the error and notice banner outside the scroll content, or render errors beside the triggering control, and suppress repeats of the same sync error after dismissal.
 **Acceptance criteria:**
-- [ ] A failed action far down the page shows visible feedback without scrolling
-- [ ] Showing or dismissing feedback does not move the report buttons
-- [ ] A dismissed sync error does not return while the cause is unchanged
+- [x] A failed action far down the page shows visible feedback without scrolling (the banner floats over the bottom of the screen, outside every scroll view; not looked at on a device)
+- [x] Showing or dismissing feedback does not move the report buttons (the banner is out of layout flow; it can cover the lowest controls until dismissed)
+- [x] A dismissed sync error does not return while the cause is unchanged (rule tested in `tests/sync-signal.test.ts`; its wiring in `App.tsx` has no test until task 29)
 **Verification:** `tests/ui-components.test.ts`; `npm run check`; device check on a long board
 **Dependencies:** Tasks 2, 5
 **Files:** `src/ui/HouseSignalView.tsx`, `src/ui/components.tsx`, `App.tsx`

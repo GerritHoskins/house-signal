@@ -56,6 +56,19 @@ export function Panel({ children }: React.PropsWithChildren) { return <View styl
 export function Section({ children }: React.PropsWithChildren) { return <View style={styles.section}>{children}</View>; }
 export function Heading({ children }: React.PropsWithChildren) { return <Text accessibilityRole="header" style={styles.heading}>{children}</Text>; }
 export function Body({ children }: React.PropsWithChildren) { return <Text style={styles.body}>{children}</Text>; }
+/**
+ * Feedback for the last action. It floats over the bottom of its parent, so it is visible
+ * wherever the page is scrolled, and showing or dismissing it moves nothing underneath.
+ */
+export function MessageBanner({ error, notice, onDismiss }: { error?: string | null; notice?: string | null; onDismiss(): void }) {
+  if (!error && !notice) return null;
+  return <View style={styles.bannerLayer}>
+    <View style={[styles.panel, styles.banner, error ? styles.bannerError : styles.notice]} accessibilityLiveRegion={error ? 'assertive' : 'polite'}>
+      {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : <Body>{notice}</Body>}
+      <Button title="Dismiss message" tone="quiet" onPress={onDismiss} />
+    </View>
+  </View>;
+}
 export function Caption({ children }: React.PropsWithChildren) { return <Text style={styles.caption}>{children}</Text>; }
 export function Disclosure({ title, initiallyOpen = false, children }: React.PropsWithChildren<{ title: string; initiallyOpen?: boolean }>) {
   const [open, setOpen] = useState(initiallyOpen);
@@ -143,6 +156,9 @@ export const styles = StyleSheet.create({
   disabled: { backgroundColor: colors.sunk, borderColor: colors.sunk }, disabledText: { color: colors.muted }, pressed: { backgroundColor: colors.primarySoft }, pressedPrimary: { backgroundColor: colors.primaryPressed },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }, spread: { flexDirection: 'row', gap: 12, justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' }, stack: { gap: 12 }, divider: { height: 1, backgroundColor: colors.line, marginVertical: 2 },
   tag: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.primarySoft, borderRadius: 8, maxWidth: '100%' }, tagText: { fontSize: 14, lineHeight: 21, fontWeight: '500', color: colors.primary }, warningTag: { backgroundColor: colors.warningSoft }, warningText: { color: colors.warning },
+  bannerLayer: { position: 'absolute', pointerEvents: 'box-none', left: 0, right: 0, bottom: 0, padding: 12, alignItems: 'center' },
+  banner: { width: '100%', maxWidth: 656, borderColor: colors.primary, elevation: 6, shadowColor: colors.ink, shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
+  bannerError: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
   error: { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft }, errorText: { color: colors.danger, fontSize: 16, lineHeight: 24 }, notice: { backgroundColor: colors.primarySoft },
   tabs: { flexDirection: 'row', gap: 8, padding: 8, backgroundColor: colors.paper, borderTopColor: colors.line, borderTopWidth: 1 }, tab: { flex: 1, minHeight: 56, justifyContent: 'center', alignItems: 'center', gap: 5, padding: 8, borderRadius: 14 },
   tabSelected: { backgroundColor: colors.primarySoft }, tabText: { color: colors.muted, fontSize: 14, fontWeight: '400', textAlign: 'center' }, tabTextSelected: { color: colors.primary, fontWeight: '600' }, counter: { color: colors.primary, fontSize: 30, fontWeight: '600' }, code: { color: colors.ink, fontSize: 17, lineHeight: 26, fontWeight: '600' },

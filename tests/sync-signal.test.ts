@@ -104,3 +104,16 @@ test('a signal after stop does nothing', async () => {
     assert.equal(state.snapshots, 0);
   } finally { await db.close(); }
 });
+
+test('a dismissed sync failure stays silent until the cause changes or a sync is asked for', async () => {
+  const { createDismissedErrors } = await import('../src/sync/dismissedErrors');
+  const errors = createDismissedErrors();
+  assert.equal(errors.shows('Synchronization failed.'), true);
+  errors.dismiss('Synchronization failed.');
+  assert.equal(errors.shows('Synchronization failed.'), false, 'the next background retry repeats the same failure');
+  assert.equal(errors.shows('Your session has expired.'), true, 'a different failure is new information');
+  errors.dismiss(null);
+  assert.equal(errors.shows('Synchronization failed.'), false, 'clearing an empty banner forgets nothing');
+  errors.reset();
+  assert.equal(errors.shows('Synchronization failed.'), true);
+});
