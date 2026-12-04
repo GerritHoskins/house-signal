@@ -114,3 +114,120 @@ test('feedback is pinned on the sign-in and setup screens and its button dismiss
   ui.update({ ...input, session: null, error: 'That code did not work.' }); assertPinned(ui, 'sign-in');
   ui.dispose();
 });
+
+// The harness runs as Android, where a live region that mounts together with its text is not reliably read.
+const said = (ui: UiHarness, text: RegExp) => ui.announcements.filter(message => text.test(message)).length;
+test('a field error is announced when it appears and when it changes, not on every render', () => {
+  const ui = new UiHarness(), { Field } = ui.load('src/ui/components.tsx');
+  const field = { label: 'Your name', initialValue: '' };
+  ui.mount(Field, field); assert.deepEqual(ui.announcements, []);
+  ui.update({ ...field, error: 'Enter a name.' }); ui.update({ ...field, error: 'Enter a name.' });
+  assert.deepEqual(ui.announcements, ['Enter a name.']);
+  ui.update({ ...field, error: 'Use 60 characters or fewer.' }); ui.update(field);
+  assert.deepEqual(ui.announcements, ['Enter a name.', 'Use 60 characters or fewer.']);
+  ui.dispose();
+});
+test('a failed confirmation is announced on each failed attempt', async () => {
+  const ui = new UiHarness(), { ConfirmDialog } = ui.load('src/ui/components.tsx');
+  ui.mount(ConfirmDialog, { visible: true, title: 'Withdraw?', message: 'The original remains.', confirmLabel: 'Save withdrawal', onConfirm: async () => { throw new Error('Disk unavailable'); }, onCancel() {} });
+  ui.press('Save withdrawal'); await ui.settle(); assert.equal(said(ui, /Disk unavailable/), 1);
+  ui.press('Save withdrawal'); await ui.settle(); assert.equal(said(ui, /Disk unavailable/), 2);
+  ui.dispose();
+});
+test('a share sheet that fails to open is announced', async () => {
+  const ui = new UiHarness(), { HouseholdSettings } = ui.load('src/ui/HouseholdSettings.tsx');
+  ui.mount(HouseholdSettings, { ...props(), invitation: { token: 'maple-token', expiresAt: '2026-11-08T12:00:00Z' } });
+  ui.press('Share existing invitation'); await ui.settle(); assert.deepEqual(ui.announcements, []);
+  ui.shareFails = true; ui.press('Share existing invitation'); await ui.settle();
+  assert.equal(said(ui, /Could not open sharing/), 1); assert.match(ui.text(), /Could not open sharing/);
+  ui.dispose();
+});
+test('template search results are announced, including an empty result', () => {
+  const ui = new UiHarness(), { Explore } = ui.load('src/ui/Explore.tsx');
+  ui.mount(Explore, { busy: false, onChoose() {} });
+  ui.press('Not sure where it fits?');
+  ui.fill('What would you like to record?', 'watering the balcony plants'); ui.press('Find a template');
+  const found = ui.nodes.filter(node => !node.hidden && node.type === 'Pressable' && /^Preview /.test(node.props.accessibilityLabel ?? '')).map(node => String(node.props.accessibilityLabel).replace('Preview ', ''));
+  assert.ok(found.length > 0);
+  assert.equal(ui.announcements.length, 1);
+  assert.match(ui.announcements[0]!, new RegExp(`^${found.length} template${found.length === 1 ? '' : 's'} suggested`));
+  for (const name of found) assert.ok(ui.announcements[0]!.includes(name), name);
+  ui.fill('What would you like to record?', 'airing the duvets'); ui.press('Find a template');
+  assert.equal(ui.announcements[1], '2 templates suggested: airing the duvets.', 'both custom types share the name');
+  ui.fill('What would you like to record?', 'feeding the dog'); ui.press('Find a template');
+  assert.match(ui.text(), /No supported template fits/);
+  assert.equal(ui.announcements.length, 3); assert.match(ui.announcements[2]!, /^No supported template fits/);
+  ui.dispose();
+});
+test('action feedback is announced once and no live region is mounted together with its text', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx'); const input = props();
+  ui.mount(HouseSignalView, input); ui.announcements.length = 0;
+  ui.update({ ...input, error: 'The report could not be saved.' }); ui.update({ ...input, error: 'The report could not be saved.' });
+  assert.deepEqual(ui.announcements, ['The report could not be saved.']);
+  ui.update({ ...input, notice: 'Saved on this phone. Sharing is pending until the server accepts it.' });
+  assert.equal(said(ui, /^Saved on this phone\./), 1);
+  ui.update({ ...input, sessionExpired: true, error: 'Your session has expired.' }); ui.press('Reconnect your account');
+  assert.equal(said(ui, /^Your session has expired\.$/), 1);
+  assert.deepEqual(ui.nodes.filter(node => node.props.accessibilityLiveRegion).map(node => node.path), []);
+  ui.dispose();
+});
+test('a card detail that fails validation is announced once', () => {
+  const ui = new UiHarness(), { CardEditor } = ui.load('src/ui/CardEditor.tsx');
+  const draft = { ...makeEditorDraft({ name: '', kind: 'event', preset: 'custom', actionLabel: 'Report done', freshnessHours: null }), step: 'configure' as const };
+  ui.mount(CardEditor, { card: null, draft, busy: false, onChange() {}, onBack() {}, onCancel() {}, onSave: async () => {} });
+  ui.press('Review card');
+  assert.equal(ui.announcements.length, 1); assert.ok(ui.text().includes(ui.announcements[0]!));
+  ui.dispose();
+});
+test('a card that could not be saved is announced', async () => {
+  const ui = new UiHarness(), { CardEditor } = ui.load('src/ui/CardEditor.tsx');
+  const draft = { ...makeEditorDraft({ name: 'Herbs', kind: 'event', preset: 'custom', actionLabel: 'Report done', freshnessHours: null }), step: 'review' as const };
+  ui.mount(CardEditor, { card: null, draft, busy: false, onChange() {}, onBack() {}, onCancel() {}, onSave: async () => { throw new Error('Disk unavailable'); } });
+  ui.press('Confirm & add card'); await ui.settle();
+  assert.equal(ui.announcements.length, 1); assert.ok(ui.text().includes(ui.announcements[0]!));
+  ui.dispose();
+});
+
+/** Where the tabs sit, and the width left for one label, worked out from the rendered styles. */
+function tabLabelRoom(width: number, fontScale: number) {
+  const ui = new UiHarness(); ui.window = { width, height: 844, fontScale, scale: 1 };
+  const { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx');
+  ui.mount(HouseSignalView, props());
+  const flat = (style: unknown) => Object.assign({}, ...[typeof style === 'function' ? style({ pressed: false }) : style].flat(4).filter(Boolean));
+  const list = ui.nodes.find(node => node.props.accessibilityRole === 'tablist')!, bar = flat(list.props.style);
+  const tab = flat(ui.find('Household').props.style), text = flat(ui.nodes.find(node => node.type === 'Text' && node.text === 'Household')!.props.style);
+  const inner = (bar.width ?? width) - 2 * bar.padding, sidePadding = 2 * (tab.paddingHorizontal ?? tab.padding);
+  const layout = bar.width ? 'rail' : bar.flexDirection === 'column' ? 'stacked' : 'row';
+  const room = layout === 'row' ? (inner - 2 * bar.gap) / 3 - sidePadding : layout === 'stacked' ? inner - sidePadding - 24 - tab.gap : inner - sidePadding;
+  ui.dispose();
+  return { layout, room, lineHeight: text.lineHeight };
+}
+test('no tab label breaks mid-word at any text size', () => {
+  // "Household" in semibold 14 pt is about 70 pt wide at 1.0x; 72 leaves a margin.
+  const household = 72;
+  for (const width of [320, 360, 390, 430, 800, 1024]) for (let step = 20; step <= 62; step++) {
+    const fontScale = step / 20, { layout, room } = tabLabelRoom(width, fontScale);
+    assert.ok(room >= household * fontScale, `${width} pt at ${fontScale}x: ${layout} leaves ${room.toFixed(1)} pt`);
+  }
+});
+test('tabs stay in one row at moderate text sizes and have a line height', () => {
+  for (const fontScale of [1, 1.2, 1.4]) assert.equal(tabLabelRoom(390, fontScale).layout, 'row', `${fontScale}x`);
+  for (const fontScale of [1.6, 2, 3.1]) assert.equal(tabLabelRoom(390, fontScale).layout, 'stacked', `${fontScale}x`);
+  assert.equal(tabLabelRoom(800, 1).layout, 'rail'); assert.equal(tabLabelRoom(800, 1.6).layout, 'rail');
+  assert.ok(tabLabelRoom(390, 1).lineHeight >= 18);
+});
+
+test('the control that opens card history and editing has visible text and a full touch target', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx'); const input = props();
+  input.local.snapshot!.cards = [{ id: 'plants', householdId: 'home', name: 'Kitchen herbs', kind: 'last_done', preset: 'plants', actionLabel: 'Report watered', freshnessHours: null, revision: 1, cycleId: null, phase: 'idle' }];
+  ui.mount(HouseSignalView, input);
+  const flat = (style: unknown) => Object.assign({}, ...[typeof style === 'function' ? style({ pressed: false }) : style].flat(4).filter(Boolean));
+  const control = ui.find('View Kitchen herbs history'), inside = (node: { path: string }) => node.path.startsWith(`${control.path}/`);
+  assert.deepEqual(ui.nodes.filter(node => node.type === 'Text' && inside(node)).map(node => node.text), ['History']);
+  const style = flat(control.props.style);
+  assert.ok(style.minHeight >= 48 && style.minWidth >= 48); assert.equal(style.width, undefined, 'a fixed width would clip the label at large text');
+  const row = ui.nodes.filter(node => control.path.startsWith(`${node.path}/`)).at(-1)!;
+  assert.equal(flat(row.props.style).flexWrap, 'wrap', 'the control moves below the report button when both do not fit');
+  ui.press('View Kitchen herbs history'); assert.match(ui.text(), /Shared history/);
+  ui.dispose();
+});

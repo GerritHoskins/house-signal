@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { suggestTemplates } from '../domain/templates';
 import { Body, Button, Caption, CardSymbol, Disclosure, Field, Heading, ScreenTitle, colors, styles } from './components';
 import { cardTemplates, type CardTemplate } from './editorState';
+
+const noTemplate = 'No supported template fits. You can choose a custom event or last-done card above.';
 
 export function Explore({ busy, onChoose, focusKey }: { busy: boolean; onChoose(template: CardTemplate): void; focusKey?: string | null }) {
   const { width, fontScale } = useWindowDimensions();
@@ -10,10 +12,14 @@ export function Explore({ busy, onChoose, focusKey }: { busy: boolean; onChoose(
   const [description, setDescription] = useState('');
   const [suggestions, setSuggestions] = useState<CardTemplate[] | null>(null);
   const suggest = () => {
-    setSuggestions(suggestTemplates(description).map((config, index) => {
+    const found = suggestTemplates(description).map((config, index) => {
       const template = cardTemplates.find(item => item.config.kind === config.kind && item.config.preset === config.preset) ?? cardTemplates[3]!;
       return { ...template, key: `suggestion-${index}`, label: config.name, config };
-    }));
+    });
+    setSuggestions(found);
+    // The results appear below the button, where a screen reader would not find them unprompted.
+    AccessibilityInfo.announceForAccessibility(found.length === 0 ? noTemplate
+      : `${found.length} ${found.length === 1 ? 'template' : 'templates'} suggested: ${[...new Set(found.map(template => template.label))].join(', ')}.`);
   };
   return <>
     <View style={styles.header}>
@@ -38,7 +44,7 @@ export function Explore({ busy, onChoose, focusKey }: { busy: boolean; onChoose(
       <Field label="What would you like to record?" initialValue={description} onChangeText={setDescription} maxLength={160}
         editable={!busy} placeholder="For example, watering the balcony plants" />
       <Button title="Find a template" tone="secondary" disabled={busy || !description.trim()} onPress={suggest} />
-      {suggestions?.length === 0 ? <Body>No supported template fits. You can choose a custom event or last-done card above.</Body> : null}
+      {suggestions?.length === 0 ? <Body>{noTemplate}</Body> : null}
       {suggestions?.map(template => <View key={template.key} style={explore.suggestion}>
         <Heading>{template.label}</Heading>
         <Body>{template.config.kind === 'laundry' ? 'Laundry cycle reports' : template.config.kind === 'last_done' ? 'Last-done reports' : 'Event reports'}</Body>

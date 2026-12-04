@@ -127,7 +127,7 @@ function DashboardView(props: DashboardProps) {
           {state.conflicts.length ? <Text style={[styles.caption, localStyles.warningText]}>{state.conflicts.length === 1 ? 'An attempted report was not applied.' : `${state.conflicts.length} attempted reports were not applied.`} Review card history.</Text> : null}
           <View style={localStyles.actions}>
             <View style={localStyles.reportAction}><Button title={next.label} tone="quiet" disabled={props.busy || blocked !== null} accessibilityLabel={`${next.label} for ${card.name}`} onPress={() => { void props.onReport(card, next.action).catch(() => undefined); }} /></View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`View ${card.name} history`} onPress={() => props.onOpenCard(card)} style={({ pressed }) => [localStyles.historyButton, pressed && styles.pressed]}><Icon name="history" size={22} color={colors.primary} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`View ${card.name} history`} onPress={() => props.onOpenCard(card)} style={({ pressed }) => [localStyles.historyButton, pressed && styles.pressed]}><Icon name="history" size={22} color={colors.primary} /><Text style={localStyles.historyLabel}>History</Text></Pressable>
           </View>
           {blocked ? <Caption>{blocked}</Caption> : null}
         </View></ChangeFeedback>;
@@ -162,8 +162,10 @@ const localStyles = StyleSheet.create({
   cardName: { flex: 1, minWidth: 0, color: colors.ink, fontFamily: serif, fontSize: 20, lineHeight: 26, fontWeight: '400' },
   reportCopy: { gap: 3 }, report: { color: colors.ink, fontSize: 16, lineHeight: 23, fontWeight: '600' },
   oldReport: { fontSize: 14, lineHeight: 21, color: colors.warning, marginTop: 3 },
-  actions: { flexDirection: 'row', gap: 8, alignItems: 'center' }, reportAction: { flex: 1, minWidth: 0 },
-  historyButton: { minHeight: 48, width: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  // The history control drops below the report button when both do not fit on one line.
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }, reportAction: { flexGrow: 1, flexBasis: 160, minWidth: 0 },
+  historyButton: { minHeight: 48, minWidth: 48, borderRadius: 12, flexDirection: 'row', gap: 6, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  historyLabel: { color: colors.primary, fontSize: 14, lineHeight: 21, fontWeight: '600' },
   queue: { gap: 5, marginTop: 4, paddingTop: 8 }, queueDetailed: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
   pendingText: { color: colors.local }, rejectedText: { color: colors.danger }, warningText: { color: colors.warning },
   empty: { gap: 16, paddingVertical: 24 },

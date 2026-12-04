@@ -38,6 +38,14 @@ export function Button({ title, onPress, disabled = false, selected, tone = 'pri
     <Text style={[styles.buttonText, tone === 'primary' && styles.primaryText, tone === 'danger' && styles.dangerText, disabled && styles.disabledText]}>{title}{selected ? ' · Selected' : ''}</Text>
   </Pressable>;
 }
+/**
+ * An error that appears after an action. A live region that mounts together with its text is
+ * not reliably read on Android, and iOS has no live regions, so the message is announced here.
+ */
+export function ErrorText({ message }: { message?: string | null }) {
+  useEffect(() => { if (message) AccessibilityInfo.announceForAccessibility(message); }, [message]);
+  return message ? <Text accessibilityRole="alert" style={styles.errorText}>{message}</Text> : null;
+}
 export function Field({ label, hint, error, inputRef, initialValue, ...props }: Omit<TextInputProps, 'value' | 'defaultValue'> & {
   label: string; initialValue: string; hint?: string; error?: string | null; inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
 }) {
@@ -48,7 +56,7 @@ export function Field({ label, hint, error, inputRef, initialValue, ...props }: 
     <TextInput ref={inputRef} accessibilityLabel={label} accessibilityHint={[hint, error].filter(Boolean).join(' ')} placeholderTextColor={colors.muted} selectionColor={colors.primary}
       {...props} defaultValue={defaultValue} style={[styles.input, props.multiline && styles.multiline, error ? styles.invalidInput : null, props.style]} />
     {hint ? <Text style={styles.caption}>{hint}</Text> : null}
-    {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.errorText}>{error}</Text> : null}
+    <ErrorText message={error} />
   </View>;
 }
 export function Tag({ text, warning = false }: { text: string; warning?: boolean }) { return <View style={[styles.tag, warning && styles.warningTag]}><Text style={[styles.tagText, warning && styles.warningText]}>{text}</Text></View>; }
@@ -72,11 +80,12 @@ export function ScreenTitle({ focusKey, style, children }: React.PropsWithChildr
 /**
  * Feedback for the last action. It floats over the bottom of its parent, so it is visible
  * wherever the page is scrolled, and showing or dismissing it moves nothing underneath.
+ * The screen that owns the message announces it.
  */
 export function MessageBanner({ error, notice, onDismiss }: { error?: string | null; notice?: string | null; onDismiss(): void }) {
   if (!error && !notice) return null;
   return <View style={styles.bannerLayer}>
-    <View style={[styles.panel, styles.banner, error ? styles.bannerError : styles.notice]} accessibilityLiveRegion={error ? 'assertive' : 'polite'}>
+    <View style={[styles.panel, styles.banner, error ? styles.bannerError : styles.notice]}>
       {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : <Body>{notice}</Body>}
       <Button title="Dismiss message" tone="quiet" onPress={onDismiss} />
     </View>
@@ -111,7 +120,7 @@ export function ConfirmDialog({ visible, title, message, confirmLabel, cancelLab
     onShow={() => { const handle = findNodeHandle(heading.current); if (handle) AccessibilityInfo.setAccessibilityFocus(handle); }}>
     <View style={styles.modalBackdrop}><View accessibilityViewIsModal onAccessibilityEscape={close} style={styles.modal}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.stack}>
       <Text ref={heading} accessibilityRole="header" style={styles.heading}>{title}</Text><Body>{message}</Body>
-      {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.errorText}>{error}</Text> : null}
+      <ErrorText message={error} />
       <Button title={submitting ? 'Working…' : confirmLabel} tone={danger ? 'danger' : 'primary'} disabled={busy || submitting} onPress={() => { void confirm(); }} />
       <Button title={cancelLabel} tone="quiet" disabled={busy || submitting} onPress={onCancel} />
     </ScrollView></View></View>
@@ -175,6 +184,6 @@ export const styles = StyleSheet.create({
   bannerError: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
   error: { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft }, errorText: { color: colors.danger, fontSize: 16, lineHeight: 24 }, notice: { backgroundColor: colors.primarySoft },
   tabs: { flexDirection: 'row', gap: 8, padding: 8, backgroundColor: colors.paper, borderTopColor: colors.line, borderTopWidth: 1 }, tab: { flex: 1, minHeight: 56, justifyContent: 'center', alignItems: 'center', gap: 5, padding: 8, borderRadius: 14 },
-  tabSelected: { backgroundColor: colors.primarySoft }, tabText: { color: colors.muted, fontSize: 14, fontWeight: '400', textAlign: 'center' }, tabTextSelected: { color: colors.primary, fontWeight: '600' }, counter: { color: colors.primary, fontSize: 30, fontWeight: '600' }, code: { color: colors.ink, fontSize: 17, lineHeight: 26, fontWeight: '600' },
+  tabSelected: { backgroundColor: colors.primarySoft }, tabText: { color: colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '400', textAlign: 'center' }, tabTextSelected: { color: colors.primary, fontWeight: '600' }, counter: { color: colors.primary, fontSize: 30, fontWeight: '600' }, code: { color: colors.ink, fontSize: 17, lineHeight: 26, fontWeight: '600' },
   modalBackdrop: { flex: 1, backgroundColor: '#1E2B2477', justifyContent: 'center', alignItems: 'center', padding: 24 }, modal: { backgroundColor: colors.paper, borderRadius: 20, padding: 24, width: '100%', maxWidth: 460, maxHeight: '90%' },
 });

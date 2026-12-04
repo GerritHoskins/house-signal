@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
+import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import type { Card } from '../domain/types';
-import { Body, Button, Caption, CardSymbol, Field, ScreenTitle, colors, styles } from './components';
+import { Body, Button, Caption, CardSymbol, ErrorText, Field, ScreenTitle, colors, styles } from './components';
 import { saveReviewedDraft, templateForDraft, validateEditor, type EditorDraftState, type EditorField } from './editorState';
 import type { CardDraft } from './types';
 
@@ -40,7 +40,6 @@ export function CardEditor({ card, draft, busy, focusKey, onChange, onSave, onSa
     const result = validateEditor(draft, card);
     if (!result.valid) {
       setValidation(result);
-      AccessibilityInfo.announceForAccessibility(result.message);
       ({ name: nameRef, actionLabel: actionRef, hours: hoursRef })[result.field].current?.focus();
       return;
     }
@@ -98,8 +97,8 @@ export function CardEditor({ card, draft, busy, focusKey, onChange, onSave, onSa
     <Body>{editing ? 'New details apply only after sharing. Existing reports keep the wording they had when recorded.'
       : 'Confirming adds the card to this phone’s queue. It becomes a shared card after acceptance.'}</Body>
     <View style={editor.note}><Body>No activity will be recorded by creating or editing this card.</Body></View>
-    {saveError ? <View style={styles.stack} accessibilityLiveRegion="assertive">
-      <Text accessibilityRole="alert" style={styles.errorText}>{saveError}</Text>
+    {saveError ? <View style={styles.stack}>
+      <ErrorText message={saveError} />
       <Caption>Your reviewed details are kept. Try confirming again.</Caption>
     </View> : null}
     <Button title={saving ? 'Saving on this phone…' : editing ? 'Confirm card changes' : 'Confirm & add card'} disabled={blocked}

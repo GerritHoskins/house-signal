@@ -37,6 +37,10 @@ export class UiHarness {
   focusedField: string | null = null;
   scrollCalls: Props[] = [];
   announcements: string[] = [];
+  /** Set to make the system share sheet fail to open. */
+  shareFails = false;
+  /** Screen size in points and the system text scale. */
+  window = { width: 390, height: 844, fontScale: 1, scale: 1 };
   /** Paths of the host nodes given screen-reader focus, in order. */
   accessibilityFocus: string[] = [];
   private backListeners: (() => boolean | null | undefined)[] = [];
@@ -85,7 +89,7 @@ export class UiHarness {
       this.backListeners.push(listener);
       return { remove: () => { const index = this.backListeners.indexOf(listener); if (index >= 0) this.backListeners.splice(index, 1); } };
     } },
-    Share: { share: async () => ({ action: 'sharedAction' }) },
+    Share: { share: async () => { if (this.shareFails) throw new Error('No share sheet.'); return { action: 'sharedAction' }; } },
     AccessibilityInfo: {
       announceForAccessibility: (message: string) => { this.announcements.push(message); },
       announceForAccessibilityWithOptions: (message: string) => { this.announcements.push(message); },
@@ -93,7 +97,7 @@ export class UiHarness {
       addEventListener: () => ({ remove() {} }),
     },
     findNodeHandle: (node: any) => node ?? null,
-    useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 1 }),
+    useWindowDimensions: () => this.window,
     Animated: {
       View: 'Animated.View', Value: class { constructor(public value: number) {} setValue(value: number) { this.value = value; } stopAnimation() {} },
       parallel: () => ({ start() {}, stop() {} }), timing: () => ({ start() {}, stop() {} }),

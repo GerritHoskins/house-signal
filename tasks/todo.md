@@ -246,30 +246,30 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/HouseSignalView.tsx`, `src/ui/AccessScreens.tsx`, `src/ui/components.tsx`, `src/ui/navigation.ts`
 **Scope:** M
 
-### - [ ] Task 21: Make status announcements reliable on Android (U7)
+### - [x] Task 21: Make status announcements reliable on Android (U7)
 **Description:** Keep live-region containers mounted and change their text, or announce explicitly on Android, and announce Explore template results.
 **Acceptance criteria:**
-- [ ] Field errors, dialog errors and the invitation result are announced by TalkBack
-- [ ] Explore search results are announced on both platforms
+- [x] Field errors, dialog errors and the invitation result are announced by TalkBack (announced explicitly on both platforms; shown with test doubles, not with TalkBack)
+- [x] Explore search results are announced on both platforms (test doubles only)
 **Verification:** `npm run check`; TalkBack and VoiceOver pass [device]
 **Dependencies:** Task 19
 **Files:** `src/ui/components.tsx`, `src/ui/HouseholdSettings.tsx`, `src/ui/Explore.tsx`
 **Scope:** S
 
-### - [ ] Task 22: Keep tab labels whole at large text (U3)
+### - [x] Task 22: Keep tab labels whole at large text (U3)
 **Description:** Raise the stacked-navigation threshold and give tab text a line height so "Household" never breaks mid-word.
 **Acceptance criteria:**
-- [ ] No tab label breaks mid-word from 1.0× to the largest accessibility size on a 390 pt screen
+- [x] No tab label breaks mid-word from 1.0× to the largest accessibility size on a 390 pt screen (from an estimated label width of 76 pt at 1.0×; not measured on a device)
 **Verification:** `tests/ui-components.test.ts`; `npm run check`; device check at 1.4×, 1.6×, 2.0× [device]
 **Dependencies:** None
 **Files:** `src/ui/HouseSignalView.tsx`, `src/ui/components.tsx`
 **Scope:** S
 
-### - [ ] Task 23: Make card history discoverable (U5)
+### - [x] Task 23: Make card history discoverable (U5)
 **Description:** Add a visible "History" label to the card's history control, or make the card heading row open history.
 **Acceptance criteria:**
-- [ ] The route to history and editing has visible text
-- [ ] Touch target stays at least 48 pt
+- [x] The route to history and editing has visible text ("History" beside the icon)
+- [x] Touch target stays at least 48 pt
 **Verification:** `tests/ui-components.test.ts`; `npm run check`
 **Dependencies:** Task 17
 **Files:** `src/ui/Dashboard.tsx`
