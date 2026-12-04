@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, findNodeHandle, type ImageSourcePropType, type TextInputProps } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, findNodeHandle, type ImageSourcePropType, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
 import type { CardKind, Preset } from '../domain/types';
 
 export const colors = {
@@ -57,6 +57,19 @@ export function Section({ children }: React.PropsWithChildren) { return <View st
 export function Heading({ children }: React.PropsWithChildren) { return <Text accessibilityRole="header" style={styles.heading}>{children}</Text>; }
 export function Body({ children }: React.PropsWithChildren) { return <Text style={styles.body}>{children}</Text>; }
 /**
+ * A screen's title. Each new `focusKey` moves screen-reader focus here, so a screen that
+ * replaced another is read from its top. Without a key, focus stays where it is.
+ */
+export function ScreenTitle({ focusKey, style, children }: React.PropsWithChildren<{ focusKey?: string | null; style?: StyleProp<TextStyle> }>) {
+  const title = useRef<React.ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    if (focusKey == null) return;
+    const frame = requestAnimationFrame(() => { const handle = findNodeHandle(title.current); if (handle) AccessibilityInfo.setAccessibilityFocus(handle); });
+    return () => cancelAnimationFrame(frame);
+  }, [focusKey]);
+  return <Text ref={title} accessibilityRole="header" style={[styles.title, style]}>{children}</Text>;
+}
+/**
  * Feedback for the last action. It floats over the bottom of its parent, so it is visible
  * wherever the page is scrolled, and showing or dismissing it moves nothing underneath.
  */
@@ -93,9 +106,10 @@ export function ConfirmDialog({ visible, title, message, confirmLabel, cancelLab
     catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : 'This could not be completed. Please try again.'); }
     finally { if (!succeeded && current === generation.current) { inFlight.current = false; setSubmitting(false); } }
   };
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={() => { if (!inFlight.current && !busy) onCancel(); }}
+  const close = () => { if (!inFlight.current && !busy) onCancel(); };
+  return <Modal visible={visible} transparent animationType="fade" onRequestClose={close}
     onShow={() => { const handle = findNodeHandle(heading.current); if (handle) AccessibilityInfo.setAccessibilityFocus(handle); }}>
-    <View style={styles.modalBackdrop}><View accessibilityViewIsModal style={styles.modal}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.stack}>
+    <View style={styles.modalBackdrop}><View accessibilityViewIsModal onAccessibilityEscape={close} style={styles.modal}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.stack}>
       <Text ref={heading} accessibilityRole="header" style={styles.heading}>{title}</Text><Body>{message}</Body>
       {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.errorText}>{error}</Text> : null}
       <Button title={submitting ? 'Working…' : confirmLabel} tone={danger ? 'danger' : 'primary'} disabled={busy || submitting} onPress={() => { void confirm(); }} />

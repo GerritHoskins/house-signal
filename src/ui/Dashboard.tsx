@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Activity, Card, OutboxEntry } from '../domain/types';
-import { Body, Button, Caption, CardSymbol, ChangeFeedback, Disclosure, Heading, HouseArt, Icon, colors, serif, styles } from './components';
+import { Body, Button, Caption, CardSymbol, ChangeFeedback, Disclosure, Heading, HouseArt, Icon, ScreenTitle, colors, serif, styles } from './components';
 import { actionText, activitiesByCard, cardEntries, clockDisagrees, dateTime, elapsed, nextReport, originalCardName, queuePresentation, reportBlock, reportedCardName, reportState, reportWording } from './format';
 import type { HouseSignalViewProps } from './types';
 
@@ -42,6 +42,8 @@ type DashboardProps = HouseSignalViewProps & {
   /** False while another tab covers Home; the dashboard then keeps its last render. */
   active?: boolean;
   focusCardId?: string; retainedEditName?: string; onResumeEdit?(): void;
+  /** Changes when the board becomes the current screen; see ScreenTitle. */
+  focusKey?: string | null;
   onFocusCard?(heading: React.ElementRef<typeof Text>): void;
 };
 const sameProps = (a: Record<string, unknown>, b: Record<string, unknown>) => {
@@ -79,7 +81,7 @@ function DashboardView(props: DashboardProps) {
   const canSync = !props.busy && !props.syncing && props.online && !props.sessionExpired && !props.credentialFailure;
   return <>
     <View style={localStyles.headingRow}>
-      <Text accessibilityRole="header" style={[styles.title, localStyles.flexText]}>{snapshot.household.name}</Text>
+      <ScreenTitle focusKey={props.focusKey} style={localStyles.flexText}>{snapshot.household.name}</ScreenTitle>
       <View style={localStyles.avatars} accessible accessibilityLabel={snapshot.members.map(member => member.displayName).join(' and ')}>
         {snapshot.members.map((member, index) => <View key={member.id} style={[localStyles.avatar, index > 0 && localStyles.secondAvatar]}>
           <Text style={localStyles.initial} allowFontScaling={false}>{member.displayName.trim().slice(0, 1).toLocaleUpperCase()}</Text>

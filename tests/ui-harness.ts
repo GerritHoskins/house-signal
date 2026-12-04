@@ -37,6 +37,9 @@ export class UiHarness {
   focusedField: string | null = null;
   scrollCalls: Props[] = [];
   announcements: string[] = [];
+  /** Paths of the host nodes given screen-reader focus, in order. */
+  accessibilityFocus: string[] = [];
+  private backListeners: (() => boolean | null | undefined)[] = [];
 
   private hook(): Hook {
     if (!this.current) throw new Error('A hook ran outside a component.');
@@ -78,15 +81,18 @@ export class UiHarness {
     Platform: { OS: 'android', select: (values: Props) => values.android ?? values.default },
     StyleSheet: { create: (styles: Props) => styles },
     Keyboard: { dismiss: () => { this.keyboardDismissals++; } },
-    BackHandler: { addEventListener: () => ({ remove() {} }) },
+    BackHandler: { addEventListener: (_event: string, listener: () => boolean | null | undefined) => {
+      this.backListeners.push(listener);
+      return { remove: () => { const index = this.backListeners.indexOf(listener); if (index >= 0) this.backListeners.splice(index, 1); } };
+    } },
     Share: { share: async () => ({ action: 'sharedAction' }) },
     AccessibilityInfo: {
       announceForAccessibility: (message: string) => { this.announcements.push(message); },
       announceForAccessibilityWithOptions: (message: string) => { this.announcements.push(message); },
-      setAccessibilityFocus() {}, isReduceMotionEnabled: async () => true,
+      setAccessibilityFocus: (handle: any) => { this.accessibilityFocus.push(handle.path); }, isReduceMotionEnabled: async () => true,
       addEventListener: () => ({ remove() {} }),
     },
-    findNodeHandle: (node: any) => node ? 1 : null,
+    findNodeHandle: (node: any) => node ?? null,
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 1 }),
     Animated: {
       View: 'Animated.View', Value: class { constructor(public value: number) {} setValue(value: number) { this.value = value; } stopAnimation() {} },
@@ -158,6 +164,7 @@ export class UiHarness {
     const style = this.flattenStyle(element.props.style);
     const isHidden = hidden || style.display === 'none' || element.props.accessibilityElementsHidden === true || (element.type === 'Modal' && !element.props.visible);
     const host = this.hosts.get(keyedLocation) ?? {
+      path: keyedLocation,
       value: element.props.defaultValue ?? '',
       focus: () => { this.focusedField = element.props.accessibilityLabel ?? keyedLocation; },
       scrollTo: (options: Props) => this.scrollCalls.push(options), scrollToEnd: (options: Props) => this.scrollCalls.push({ ...options, end: true }),
@@ -194,6 +201,16 @@ export class UiHarness {
   }
   press(label: string) { const node = this.find(label); if (node.props.disabled) throw new Error(`Control ${label} is disabled.`); node.props.onPress(); this.render(); }
   fill(label: string, value: string) { const node = this.find(label, 'TextInput'); this.hosts.get(node.path).value = value; node.props.onChangeText(value); this.render(); }
+  /** Android back: the newest listener is asked first, as on the device. False means the app would close. */
+  back() { const handled = [...this.backListeners].reverse().some(listener => listener() === true); this.render(); return handled; }
+  /** Text of the node that last received screen-reader focus. */
+  focusedText() { const path = this.accessibilityFocus.at(-1); return this.nodes.find(node => node.path === path)?.text ?? null; }
+  /** The VoiceOver escape gesture reaches the innermost visible handler. */
+  escape() {
+    const handler = this.nodes.filter(node => !node.hidden && node.props.onAccessibilityEscape).at(-1);
+    if (!handler) throw new Error('Nothing handles the escape gesture.');
+    handler.props.onAccessibilityEscape(); this.render();
+  }
   text() { return this.nodes.filter(node => !node.hidden && node.type === 'Text').map(node => node.text).join('\n'); }
   dispose() { for (const instance of this.instances.values()) instance.hooks.forEach(hook => hook.cleanup?.()); this.instances.clear(); this.hosts.clear(); this.root = null; this.nodes = []; }
 }

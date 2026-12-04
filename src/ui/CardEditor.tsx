@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import type { Card } from '../domain/types';
-import { Body, Button, Caption, CardSymbol, Field, colors, styles } from './components';
+import { Body, Button, Caption, CardSymbol, Field, ScreenTitle, colors, styles } from './components';
 import { saveReviewedDraft, templateForDraft, validateEditor, type EditorDraftState, type EditorField } from './editorState';
 import type { CardDraft } from './types';
 
@@ -9,6 +9,8 @@ export interface CardEditorProps {
   card: Card | null;
   draft: EditorDraftState;
   busy: boolean;
+  /** Changes on every step; see ScreenTitle. */
+  focusKey?: string | null;
   onChange(draft: EditorDraftState): void;
   onSave(draft: CardDraft): Promise<void>;
   onSaved(draft: CardDraft): void;
@@ -16,7 +18,7 @@ export interface CardEditorProps {
   onCancel(): void;
 }
 
-export function CardEditor({ card, draft, busy, onChange, onSave, onSaved, onBack, onCancel }: CardEditorProps) {
+export function CardEditor({ card, draft, busy, focusKey, onChange, onSave, onSaved, onBack, onCancel }: CardEditorProps) {
   const [validation, setValidation] = useState<{ field: EditorField; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -69,7 +71,7 @@ export function CardEditor({ card, draft, busy, onChange, onSave, onSaved, onBac
   if (draft.step === 'preview') return <>
     <Button title="Back to Explore" tone="quiet" disabled={blocked} onPress={onBack} />
     <View style={editor.art}><CardSymbol preset={draft.preset} kind={draft.kind} size={110} /></View>
-    <Text accessibilityRole="header" style={styles.title}>{draft.name}</Text>
+    <ScreenTitle focusKey={focusKey}>{draft.name}</ScreenTitle>
     <Body>{template.about}</Body>
     <View style={editor.example}>
       <Text style={styles.label}>An example report</Text>
@@ -86,7 +88,7 @@ export function CardEditor({ card, draft, busy, onChange, onSave, onSaved, onBac
 
   if (draft.step === 'review') return <>
     <Button title="Edit details" tone="quiet" disabled={blocked} onPress={onBack} />
-    <Text accessibilityRole="header" style={styles.title}>{editing ? 'Review card changes' : 'Review your new card'}</Text>
+    <ScreenTitle focusKey={focusKey}>{editing ? 'Review card changes' : 'Review your new card'}</ScreenTitle>
     <View style={editor.review}>
       <ReviewValue label="Card name" value={draft.name} />
       <ReviewValue label="Report action" value={draft.kind === 'laundry' ? 'Report started → Report cycle finished → Report removed' : draft.actionLabel} />
@@ -107,7 +109,7 @@ export function CardEditor({ card, draft, busy, onChange, onSave, onSaved, onBac
 
   return <>
     <Button title={editing ? 'Back to card history' : 'Back to preview'} tone="quiet" disabled={blocked} onPress={onBack} />
-    <Text accessibilityRole="header" style={styles.title}>{editing ? 'Edit card details' : 'Set up your card'}</Text>
+    <ScreenTitle focusKey={focusKey}>{editing ? 'Edit card details' : 'Set up your card'}</ScreenTitle>
     <Field key={`name-${draftKey}`} label="Card name" initialValue={draft.name} onChangeText={value => setField('name', value)} inputRef={nameRef}
       maxLength={80} editable={!blocked} placeholder="For example, Balcony plants" hint="Up to 80 characters."
       error={validation?.field === 'name' ? validation.message : undefined} />

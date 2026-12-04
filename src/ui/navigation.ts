@@ -23,9 +23,10 @@ export type NavigationAction =
 /** Tab journeys are independent. Only deliberate discard or successful saving clears a draft. */
 export function navigationReducer(state: NavigationState, action: NavigationAction): NavigationState {
   switch (action.type) {
-    case 'tab': return { ...state, tab: action.tab };
+    case 'tab': return { ...state, tab: action.tab, focusCardId: null };
     case 'history': return { ...state, tab: 'home', home: 'history', selectedCardId: action.cardId, focusCardId: null };
-    case 'board': return { ...state, home: 'board', focusCardId: null };
+    // Leaving a card's history returns screen-reader focus to that card on the board.
+    case 'board': return { ...state, home: 'board', focusCardId: state.home === 'history' ? state.selectedCardId : null };
     case 'create': return { ...state, tab: 'explore', create: action.draft };
     case 'update-create': return state.create?.id === action.draft.id ? { ...state, create: action.draft } : state;
     case 'update-edit': return state.edit?.id === action.draft.id ? { ...state, edit: action.draft } : state;

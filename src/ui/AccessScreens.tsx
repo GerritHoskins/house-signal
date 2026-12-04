@@ -7,7 +7,8 @@ import type { HouseSignalViewProps } from './types';
 
 interface Confirmation { title: string; message: string; confirmLabel: string; action(): Promise<void>; danger?: boolean }
 
-export function AuthScreen(props: HouseSignalViewProps) {
+/** `active` is false while the form is kept mounted behind another screen. */
+export function AuthScreen(props: HouseSignalViewProps & { active?: boolean }) {
   const [email, setEmail] = useState(props.session?.email ?? '');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
@@ -43,6 +44,14 @@ export function AuthScreen(props: HouseSignalViewProps) {
     }
     finally { sending.current = false; }
   };
+  const backToEmail = () => { if (props.busy) return; setSent(false); setCode(''); setFieldError(null); props.onClearMessage(); };
+  const onCodeStep = sent && props.active !== false;
+  useEffect(() => {
+    // Without this, Android back on the code step closes the app.
+    if (!onCodeStep) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { backToEmail(); return true; });
+    return () => back.remove();
+  }, [onCodeStep, props.busy]);
   return <>
     {!recovering ? <View style={styles.header}>
       <HouseArt />
@@ -53,7 +62,7 @@ export function AuthScreen(props: HouseSignalViewProps) {
       <Body>{props.credentialFailure ? 'Saved sign-in data could not be read.' : 'Your session has expired.'} Your saved work stays on this phone while you reconnect to the same account.</Body>
       {props.local.snapshot && !props.local.accessRevoked ? <Caption>You can still record reports in your saved household. Sharing waits until sign-in succeeds.</Caption> : null}
     </View>}
-    <View style={styles.stack}>
+    <View style={styles.stack} onAccessibilityEscape={onCodeStep ? backToEmail : undefined}>
       {sent ? <><Heading>Check your email</Heading><Body>Enter the sign-in code sent to {email.trim()}.</Body></> : null}
       {!sent ? <Field key="email" label="Your email" initialValue={email} onChangeText={value => { setEmail(value); setFieldError(null); }} inputRef={emailRef}
         error={fieldError?.field === 'email' ? fieldError.message : undefined}
@@ -68,7 +77,7 @@ export function AuthScreen(props: HouseSignalViewProps) {
       {sent ? <>
         <Button title={props.busy ? 'Signing in…' : 'Continue'} disabled={props.busy || !props.online} onPress={() => { void verify(); }} />
         <Button title="Resend code" tone="quiet" disabled={props.busy || !props.online} onPress={() => { void send(); }} />
-        {!recovering ? <Button title="Use a different email" tone="quiet" disabled={props.busy} onPress={() => { setSent(false); setCode(''); setFieldError(null); props.onClearMessage(); }} /> : null}
+        {!recovering ? <Button title="Use a different email" tone="quiet" disabled={props.busy} onPress={backToEmail} /> : null}
       </> : <Button title={props.busy ? 'Sending code…' : 'Send sign-in code'} disabled={props.busy || !props.online} onPress={() => { void send(); }} />}
       {!props.online ? <Caption>Connect to the internet to receive and verify a sign-in code.</Caption> : null}
       {recovering ? <Caption>This email is fixed to the account that owns this phone’s saved work.</Caption> : null}

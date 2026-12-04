@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
-import { Body, Button, Caption, ConfirmDialog, Disclosure, Heading, colors, styles } from './components';
+import { Body, Button, Caption, ConfirmDialog, Disclosure, Heading, ScreenTitle, colors, styles } from './components';
 import { dateTime } from './format';
 import { localLossMessage, remoteActionReason } from './accessState';
 import type { HouseSignalViewProps } from './types';
 
 interface Confirmation { title: string; message: string; confirmLabel: string; action(): Promise<void> }
 
-export function HouseholdSettings(props: HouseSignalViewProps) {
+export function HouseholdSettings(props: HouseSignalViewProps & { focusKey?: string | null }) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [sharingError, setSharingError] = useState<string | null>(null);
   const snapshot = props.local.snapshot;
@@ -26,7 +26,7 @@ export function HouseholdSettings(props: HouseSignalViewProps) {
   };
   return <>
     <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.title}>Your household</Text>
+      <ScreenTitle focusKey={props.focusKey}>Your household</ScreenTitle>
       <Caption>{snapshot.household.name} · {snapshot.members.length} of 2 adults</Caption>
     </View>
     <View style={settingsStyles.people}>
