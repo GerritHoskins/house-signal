@@ -265,11 +265,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/HouseSignalView.tsx`, `src/ui/components.tsx`
 **Scope:** S
 
-### - [ ] Task 23: Make card history discoverable (U5)
+### - [x] Task 23: Make card history discoverable (U5)
 **Description:** Add a visible "History" label to the card's history control, or make the card heading row open history.
 **Acceptance criteria:**
-- [ ] The route to history and editing has visible text
-- [ ] Touch target stays at least 48 pt
+- [x] The route to history and editing has visible text ("History" beside the icon)
+- [x] Touch target stays at least 48 pt
 **Verification:** `tests/ui-components.test.ts`; `npm run check`
 **Dependencies:** Task 17
 **Files:** `src/ui/Dashboard.tsx`

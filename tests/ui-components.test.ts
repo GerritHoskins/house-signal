@@ -216,3 +216,18 @@ test('tabs stay in one row at moderate text sizes and have a line height', () =>
   assert.equal(tabLabelRoom(800, 1).layout, 'rail'); assert.equal(tabLabelRoom(800, 1.6).layout, 'rail');
   assert.ok(tabLabelRoom(390, 1).lineHeight >= 18);
 });
+
+test('the control that opens card history and editing has visible text and a full touch target', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx'); const input = props();
+  input.local.snapshot!.cards = [{ id: 'plants', householdId: 'home', name: 'Kitchen herbs', kind: 'last_done', preset: 'plants', actionLabel: 'Report watered', freshnessHours: null, revision: 1, cycleId: null, phase: 'idle' }];
+  ui.mount(HouseSignalView, input);
+  const flat = (style: unknown) => Object.assign({}, ...[typeof style === 'function' ? style({ pressed: false }) : style].flat(4).filter(Boolean));
+  const control = ui.find('View Kitchen herbs history'), inside = (node: { path: string }) => node.path.startsWith(`${control.path}/`);
+  assert.deepEqual(ui.nodes.filter(node => node.type === 'Text' && inside(node)).map(node => node.text), ['History']);
+  const style = flat(control.props.style);
+  assert.ok(style.minHeight >= 48 && style.minWidth >= 48); assert.equal(style.width, undefined, 'a fixed width would clip the label at large text');
+  const row = ui.nodes.filter(node => control.path.startsWith(`${node.path}/`)).at(-1)!;
+  assert.equal(flat(row.props.style).flexWrap, 'wrap', 'the control moves below the report button when both do not fit');
+  ui.press('View Kitchen herbs history'); assert.match(ui.text(), /Shared history/);
+  ui.dispose();
+});
