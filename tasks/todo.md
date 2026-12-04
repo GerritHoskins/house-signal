@@ -246,11 +246,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/HouseSignalView.tsx`, `src/ui/AccessScreens.tsx`, `src/ui/components.tsx`, `src/ui/navigation.ts`
 **Scope:** M
 
-### - [ ] Task 21: Make status announcements reliable on Android (U7)
+### - [x] Task 21: Make status announcements reliable on Android (U7)
 **Description:** Keep live-region containers mounted and change their text, or announce explicitly on Android, and announce Explore template results.
 **Acceptance criteria:**
-- [ ] Field errors, dialog errors and the invitation result are announced by TalkBack
-- [ ] Explore search results are announced on both platforms
+- [x] Field errors, dialog errors and the invitation result are announced by TalkBack (announced explicitly on both platforms; shown with test doubles, not with TalkBack)
+- [x] Explore search results are announced on both platforms (test doubles only)
 **Verification:** `npm run check`; TalkBack and VoiceOver pass [device]
 **Dependencies:** Task 19
 **Files:** `src/ui/components.tsx`, `src/ui/HouseholdSettings.tsx`, `src/ui/Explore.tsx`

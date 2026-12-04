@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
-import { Body, Button, Caption, ConfirmDialog, Disclosure, Heading, ScreenTitle, colors, styles } from './components';
+import { Body, Button, Caption, ConfirmDialog, Disclosure, ErrorText, Heading, ScreenTitle, colors, styles } from './components';
 import { dateTime } from './format';
 import { localLossMessage, remoteActionReason } from './accessState';
 import type { HouseSignalViewProps } from './types';
@@ -50,7 +50,7 @@ export function HouseholdSettings(props: HouseSignalViewProps & { focusKey?: str
           <Caption>Single use · expires {dateTime(props.invitation.expiresAt)}</Caption>
           <Button title="Share existing invitation" tone="secondary" disabled={props.busy} onPress={() => { void shareInvitation(); }} />
           <Caption>You can share or copy this code while offline.</Caption>
-          {sharingError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>{sharingError}</Text> : null}
+          <ErrorText message={sharingError} />
         </View> : null}
         <Disclosure title="About invitations">
           <Body>Only the owner can create or revoke invitations. A household has room for two adults, and an invitation needs an empty seat.</Body>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
 import { AuthScreen, SetupScreen } from './AccessScreens';
@@ -74,7 +74,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
   useEffect(() => { exploreScroll.current?.scrollTo({ y: 0, animated: false }); }, [exploreStep]);
   const statusMessage = props.error || props.notice;
   useEffect(() => {
-    if (Platform.OS === 'ios' && statusMessage) AccessibilityInfo.announceForAccessibilityWithOptions(statusMessage, { queue: !props.error });
+    if (statusMessage) AccessibilityInfo.announceForAccessibilityWithOptions(statusMessage, { queue: !props.error });
   }, [statusMessage, props.error]);
   const routeLabel = nav.tab === 'household' ? 'Household' : nav.tab === 'explore'
     ? nav.create ? nav.create.step === 'review' ? 'Review your new card' : nav.create.step === 'configure' ? 'Set up your card' : nav.create.name : 'Choose a card'
@@ -173,14 +173,13 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
           <ScrollView style={nav.tab !== 'household' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'household'} importantForAccessibility={nav.tab === 'household' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={refresh}>
             {nav.tab === 'household' ? notices : null}<MotionView transitionKey={nav.tab}><HouseholdSettings {...props} focusKey={focusKey('household')} /></MotionView>
           </ScrollView>
-          {Platform.OS === 'android' && props.notice?.startsWith('Saved on this phone.') ? <Text accessibilityLiveRegion="polite" style={shell.liveMessage}>{props.notice}</Text> : null}
           {banner}
         </View>
         {!expanded ? navigation : null}
       </View>
       {recovering ? <ScrollView style={[shell.fill, !recoveryOpen && shell.hidden]} accessibilityElementsHidden={!recoveryOpen} importantForAccessibility={recoveryOpen ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Button title="Keep recording" tone="quiet" disabled={props.busy} onPress={() => { Keyboard.dismiss(); setRecoveryOpen(false); }} />
-        {props.error ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.errorText}>{props.error}</Text> : null}
+        {props.error ? <Text accessibilityRole="alert" style={styles.errorText}>{props.error}</Text> : null}
         <AuthScreen {...props} active={recoveryOpen} />
       </ScrollView> : null}</>}
       <ConfirmDialog visible={!!discard} title="Discard this draft?" message="Your unconfirmed changes will be lost. Nothing has been recorded or shared."
@@ -193,7 +192,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
 const shell = StyleSheet.create({
   fill: { flex: 1 }, horizontal: { flexDirection: 'row' }, hidden: { display: 'none' },
   rail: { width: 124, flexDirection: 'column', borderTopWidth: 0, borderRightWidth: 1, borderRightColor: colors.line, paddingTop: 20, gap: 12 },
-  railTab: { flex: 0, minHeight: 80 }, liveMessage: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
+  railTab: { flex: 0, minHeight: 80 },
   stackedTabs: { flexDirection: 'column', gap: 4, padding: 4 },
   stackedTab: { flex: 0, minHeight: 48, flexDirection: 'row', justifyContent: 'flex-start', paddingHorizontal: 16, gap: 12 },
 });

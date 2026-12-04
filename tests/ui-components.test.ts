@@ -114,3 +114,76 @@ test('feedback is pinned on the sign-in and setup screens and its button dismiss
   ui.update({ ...input, session: null, error: 'That code did not work.' }); assertPinned(ui, 'sign-in');
   ui.dispose();
 });
+
+// The harness runs as Android, where a live region that mounts together with its text is not reliably read.
+const said = (ui: UiHarness, text: RegExp) => ui.announcements.filter(message => text.test(message)).length;
+test('a field error is announced when it appears and when it changes, not on every render', () => {
+  const ui = new UiHarness(), { Field } = ui.load('src/ui/components.tsx');
+  const field = { label: 'Your name', initialValue: '' };
+  ui.mount(Field, field); assert.deepEqual(ui.announcements, []);
+  ui.update({ ...field, error: 'Enter a name.' }); ui.update({ ...field, error: 'Enter a name.' });
+  assert.deepEqual(ui.announcements, ['Enter a name.']);
+  ui.update({ ...field, error: 'Use 60 characters or fewer.' }); ui.update(field);
+  assert.deepEqual(ui.announcements, ['Enter a name.', 'Use 60 characters or fewer.']);
+  ui.dispose();
+});
+test('a failed confirmation is announced on each failed attempt', async () => {
+  const ui = new UiHarness(), { ConfirmDialog } = ui.load('src/ui/components.tsx');
+  ui.mount(ConfirmDialog, { visible: true, title: 'Withdraw?', message: 'The original remains.', confirmLabel: 'Save withdrawal', onConfirm: async () => { throw new Error('Disk unavailable'); }, onCancel() {} });
+  ui.press('Save withdrawal'); await ui.settle(); assert.equal(said(ui, /Disk unavailable/), 1);
+  ui.press('Save withdrawal'); await ui.settle(); assert.equal(said(ui, /Disk unavailable/), 2);
+  ui.dispose();
+});
+test('a share sheet that fails to open is announced', async () => {
+  const ui = new UiHarness(), { HouseholdSettings } = ui.load('src/ui/HouseholdSettings.tsx');
+  ui.mount(HouseholdSettings, { ...props(), invitation: { token: 'maple-token', expiresAt: '2026-11-08T12:00:00Z' } });
+  ui.press('Share existing invitation'); await ui.settle(); assert.deepEqual(ui.announcements, []);
+  ui.shareFails = true; ui.press('Share existing invitation'); await ui.settle();
+  assert.equal(said(ui, /Could not open sharing/), 1); assert.match(ui.text(), /Could not open sharing/);
+  ui.dispose();
+});
+test('template search results are announced, including an empty result', () => {
+  const ui = new UiHarness(), { Explore } = ui.load('src/ui/Explore.tsx');
+  ui.mount(Explore, { busy: false, onChoose() {} });
+  ui.press('Not sure where it fits?');
+  ui.fill('What would you like to record?', 'watering the balcony plants'); ui.press('Find a template');
+  const found = ui.nodes.filter(node => !node.hidden && node.type === 'Pressable' && /^Preview /.test(node.props.accessibilityLabel ?? '')).map(node => String(node.props.accessibilityLabel).replace('Preview ', ''));
+  assert.ok(found.length > 0);
+  assert.equal(ui.announcements.length, 1);
+  assert.match(ui.announcements[0]!, new RegExp(`^${found.length} template${found.length === 1 ? '' : 's'} suggested`));
+  for (const name of found) assert.ok(ui.announcements[0]!.includes(name), name);
+  ui.fill('What would you like to record?', 'airing the duvets'); ui.press('Find a template');
+  assert.equal(ui.announcements[1], '2 templates suggested: airing the duvets.', 'both custom types share the name');
+  ui.fill('What would you like to record?', 'feeding the dog'); ui.press('Find a template');
+  assert.match(ui.text(), /No supported template fits/);
+  assert.equal(ui.announcements.length, 3); assert.match(ui.announcements[2]!, /^No supported template fits/);
+  ui.dispose();
+});
+test('action feedback is announced once and no live region is mounted together with its text', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx'); const input = props();
+  ui.mount(HouseSignalView, input); ui.announcements.length = 0;
+  ui.update({ ...input, error: 'The report could not be saved.' }); ui.update({ ...input, error: 'The report could not be saved.' });
+  assert.deepEqual(ui.announcements, ['The report could not be saved.']);
+  ui.update({ ...input, notice: 'Saved on this phone. Sharing is pending until the server accepts it.' });
+  assert.equal(said(ui, /^Saved on this phone\./), 1);
+  ui.update({ ...input, sessionExpired: true, error: 'Your session has expired.' }); ui.press('Reconnect your account');
+  assert.equal(said(ui, /^Your session has expired\.$/), 1);
+  assert.deepEqual(ui.nodes.filter(node => node.props.accessibilityLiveRegion).map(node => node.path), []);
+  ui.dispose();
+});
+test('a card detail that fails validation is announced once', () => {
+  const ui = new UiHarness(), { CardEditor } = ui.load('src/ui/CardEditor.tsx');
+  const draft = { ...makeEditorDraft({ name: '', kind: 'event', preset: 'custom', actionLabel: 'Report done', freshnessHours: null }), step: 'configure' as const };
+  ui.mount(CardEditor, { card: null, draft, busy: false, onChange() {}, onBack() {}, onCancel() {}, onSave: async () => {} });
+  ui.press('Review card');
+  assert.equal(ui.announcements.length, 1); assert.ok(ui.text().includes(ui.announcements[0]!));
+  ui.dispose();
+});
+test('a card that could not be saved is announced', async () => {
+  const ui = new UiHarness(), { CardEditor } = ui.load('src/ui/CardEditor.tsx');
+  const draft = { ...makeEditorDraft({ name: 'Herbs', kind: 'event', preset: 'custom', actionLabel: 'Report done', freshnessHours: null }), step: 'review' as const };
+  ui.mount(CardEditor, { card: null, draft, busy: false, onChange() {}, onBack() {}, onCancel() {}, onSave: async () => { throw new Error('Disk unavailable'); } });
+  ui.press('Confirm & add card'); await ui.settle();
+  assert.equal(ui.announcements.length, 1); assert.ok(ui.text().includes(ui.announcements[0]!));
+  ui.dispose();
+});
