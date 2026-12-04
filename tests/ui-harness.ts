@@ -39,6 +39,8 @@ export class UiHarness {
   announcements: string[] = [];
   /** Set to make the system share sheet fail to open. */
   shareFails = false;
+  /** Screen size in points and the system text scale. */
+  window = { width: 390, height: 844, fontScale: 1, scale: 1 };
   /** Paths of the host nodes given screen-reader focus, in order. */
   accessibilityFocus: string[] = [];
   private backListeners: (() => boolean | null | undefined)[] = [];
@@ -95,7 +97,7 @@ export class UiHarness {
       addEventListener: () => ({ remove() {} }),
     },
     findNodeHandle: (node: any) => node ?? null,
-    useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 1 }),
+    useWindowDimensions: () => this.window,
     Animated: {
       View: 'Animated.View', Value: class { constructor(public value: number) {} setValue(value: number) { this.value = value; } stopAnimation() {} },
       parallel: () => ({ start() {}, stop() {} }), timing: () => ({ start() {}, stop() {} }),

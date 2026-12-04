@@ -40,3 +40,16 @@ export function navigationReducer(state: NavigationState, action: NavigationActi
     case 'saved-edit': return { ...state, edit: null, tab: 'home', home: 'history', selectedCardId: action.cardId, focusCardId: null };
   }
 }
+
+/** Estimated width in points of the longest tab label, "Household" in semibold 14 pt, at 1.0x text size. */
+const longestTabLabel = 76;
+/**
+ * Where the three tabs go. A side rail on wide screens, otherwise a bottom row while the longest
+ * label still fits one tab, otherwise one tab per line. The figures match the tab styles: 8 pt
+ * around the bar, 8 pt between tabs, 4 pt beside a label in the row and 8 pt in the rail.
+ */
+export function tabLayout(width: number, fontScale: number): { kind: 'rail' | 'row' | 'stacked'; railWidth: number } {
+  const label = longestTabLabel * fontScale, railWidth = Math.max(124, Math.ceil(label) + 32);
+  if (width >= 700 && width / fontScale >= 480) return { kind: 'rail', railWidth };
+  return { kind: label <= (width - 32) / 3 - 8 ? 'row' : 'stacked', railWidth };
+}

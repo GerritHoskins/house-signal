@@ -10,7 +10,7 @@ import { Explore } from './Explore';
 import { HouseholdSettings } from './HouseholdSettings';
 import { Body, Button, Caption, ConfirmDialog, Heading, HouseArt, Icon, MessageBanner, MotionView, Panel, colors, styles } from './components';
 import { editorDirty, makeEditorDraft, previousEditorStep, type EditorDraftState } from './editorState';
-import { initialNavigation, navigationReducer, type MainTab } from './navigation';
+import { initialNavigation, navigationReducer, tabLayout, type MainTab } from './navigation';
 import type { HouseSignalViewProps } from './types';
 
 /** Identity/access boundaries unmount presentation drafts; session expiry does not. */
@@ -27,8 +27,8 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const keyboardContainer = useRef<React.ComponentRef<typeof View>>(null);
   const { width, fontScale } = useWindowDimensions();
-  const expanded = width >= 700 && width / fontScale >= 480;
-  const stackedNavigation = !expanded && width / fontScale < 240;
+  const tabs = tabLayout(width, fontScale);
+  const expanded = tabs.kind === 'rail', stackedNavigation = tabs.kind === 'stacked';
   const homeScroll = useRef<React.ComponentRef<typeof ScrollView>>(null), exploreScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollToCard = useCallback((heading: React.ComponentRef<typeof Text>) => {
     const content = homeScroll.current?.getInnerViewRef();
@@ -122,10 +122,10 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
       <Button title="Reconnect your account" tone="secondary" disabled={props.busy} onPress={() => { Keyboard.dismiss(); setRecoveryOpen(true); }} />
     </View> : null}
   </>;
-  const tabs: { id: MainTab; label: string }[] = [{ id: 'home', label: 'Home' }, { id: 'explore', label: 'Explore' }, { id: 'household', label: 'Household' }];
-  const navigation = <View style={[styles.tabs, expanded && shell.rail, stackedNavigation && shell.stackedTabs]} accessibilityRole="tablist">
-    {tabs.map(tab => <Pressable key={tab.id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: nav.tab === tab.id }}
-      onPress={() => { Keyboard.dismiss(); dispatch({ type: 'tab', tab: tab.id }); }} style={({ pressed }) => [styles.tab, expanded && shell.railTab, stackedNavigation && shell.stackedTab, nav.tab === tab.id && styles.tabSelected, pressed && styles.pressed]}>
+  const tabItems: { id: MainTab; label: string }[] = [{ id: 'home', label: 'Home' }, { id: 'explore', label: 'Explore' }, { id: 'household', label: 'Household' }];
+  const navigation = <View style={[styles.tabs, expanded && shell.rail, expanded && { width: tabs.railWidth }, stackedNavigation && shell.stackedTabs]} accessibilityRole="tablist">
+    {tabItems.map(tab => <Pressable key={tab.id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: nav.tab === tab.id }}
+      onPress={() => { Keyboard.dismiss(); dispatch({ type: 'tab', tab: tab.id }); }} style={({ pressed }) => [styles.tab, tabs.kind === 'row' && shell.rowTab, expanded && shell.railTab, stackedNavigation && shell.stackedTab, nav.tab === tab.id && styles.tabSelected, pressed && styles.pressed]}>
       <Icon name={tab.id} color={nav.tab === tab.id ? colors.primary : colors.muted} /><Text style={[styles.tabText, nav.tab === tab.id && styles.tabTextSelected]}>{tab.label}</Text>
     </Pressable>)}
   </View>;
@@ -192,7 +192,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
 const shell = StyleSheet.create({
   fill: { flex: 1 }, horizontal: { flexDirection: 'row' }, hidden: { display: 'none' },
   rail: { width: 124, flexDirection: 'column', borderTopWidth: 0, borderRightWidth: 1, borderRightColor: colors.line, paddingTop: 20, gap: 12 },
-  railTab: { flex: 0, minHeight: 80 },
+  railTab: { flex: 0, minHeight: 80 }, rowTab: { paddingHorizontal: 4 },
   stackedTabs: { flexDirection: 'column', gap: 4, padding: 4 },
   stackedTab: { flex: 0, minHeight: 48, flexDirection: 'row', justifyContent: 'flex-start', paddingHorizontal: 16, gap: 12 },
 });

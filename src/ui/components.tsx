@@ -184,6 +184,6 @@ export const styles = StyleSheet.create({
   bannerError: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
   error: { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft }, errorText: { color: colors.danger, fontSize: 16, lineHeight: 24 }, notice: { backgroundColor: colors.primarySoft },
   tabs: { flexDirection: 'row', gap: 8, padding: 8, backgroundColor: colors.paper, borderTopColor: colors.line, borderTopWidth: 1 }, tab: { flex: 1, minHeight: 56, justifyContent: 'center', alignItems: 'center', gap: 5, padding: 8, borderRadius: 14 },
-  tabSelected: { backgroundColor: colors.primarySoft }, tabText: { color: colors.muted, fontSize: 14, fontWeight: '400', textAlign: 'center' }, tabTextSelected: { color: colors.primary, fontWeight: '600' }, counter: { color: colors.primary, fontSize: 30, fontWeight: '600' }, code: { color: colors.ink, fontSize: 17, lineHeight: 26, fontWeight: '600' },
+  tabSelected: { backgroundColor: colors.primarySoft }, tabText: { color: colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '400', textAlign: 'center' }, tabTextSelected: { color: colors.primary, fontWeight: '600' }, counter: { color: colors.primary, fontSize: 30, fontWeight: '600' }, code: { color: colors.ink, fontSize: 17, lineHeight: 26, fontWeight: '600' },
   modalBackdrop: { flex: 1, backgroundColor: '#1E2B2477', justifyContent: 'center', alignItems: 'center', padding: 24 }, modal: { backgroundColor: colors.paper, borderRadius: 20, padding: 24, width: '100%', maxWidth: 460, maxHeight: '90%' },
 });

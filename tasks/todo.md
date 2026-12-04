@@ -256,10 +256,10 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/components.tsx`, `src/ui/HouseholdSettings.tsx`, `src/ui/Explore.tsx`
 **Scope:** S
 
-### - [ ] Task 22: Keep tab labels whole at large text (U3)
+### - [x] Task 22: Keep tab labels whole at large text (U3)
 **Description:** Raise the stacked-navigation threshold and give tab text a line height so "Household" never breaks mid-word.
 **Acceptance criteria:**
-- [ ] No tab label breaks mid-word from 1.0× to the largest accessibility size on a 390 pt screen
+- [x] No tab label breaks mid-word from 1.0× to the largest accessibility size on a 390 pt screen (from an estimated label width of 76 pt at 1.0×; not measured on a device)
 **Verification:** `tests/ui-components.test.ts`; `npm run check`; device check at 1.4×, 1.6×, 2.0× [device]
 **Dependencies:** None
 **Files:** `src/ui/HouseSignalView.tsx`, `src/ui/components.tsx`

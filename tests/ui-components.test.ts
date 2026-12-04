@@ -187,3 +187,32 @@ test('a card that could not be saved is announced', async () => {
   assert.equal(ui.announcements.length, 1); assert.ok(ui.text().includes(ui.announcements[0]!));
   ui.dispose();
 });
+
+/** Where the tabs sit, and the width left for one label, worked out from the rendered styles. */
+function tabLabelRoom(width: number, fontScale: number) {
+  const ui = new UiHarness(); ui.window = { width, height: 844, fontScale, scale: 1 };
+  const { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx');
+  ui.mount(HouseSignalView, props());
+  const flat = (style: unknown) => Object.assign({}, ...[typeof style === 'function' ? style({ pressed: false }) : style].flat(4).filter(Boolean));
+  const list = ui.nodes.find(node => node.props.accessibilityRole === 'tablist')!, bar = flat(list.props.style);
+  const tab = flat(ui.find('Household').props.style), text = flat(ui.nodes.find(node => node.type === 'Text' && node.text === 'Household')!.props.style);
+  const inner = (bar.width ?? width) - 2 * bar.padding, sidePadding = 2 * (tab.paddingHorizontal ?? tab.padding);
+  const layout = bar.width ? 'rail' : bar.flexDirection === 'column' ? 'stacked' : 'row';
+  const room = layout === 'row' ? (inner - 2 * bar.gap) / 3 - sidePadding : layout === 'stacked' ? inner - sidePadding - 24 - tab.gap : inner - sidePadding;
+  ui.dispose();
+  return { layout, room, lineHeight: text.lineHeight };
+}
+test('no tab label breaks mid-word at any text size', () => {
+  // "Household" in semibold 14 pt is about 70 pt wide at 1.0x; 72 leaves a margin.
+  const household = 72;
+  for (const width of [320, 360, 390, 430, 800, 1024]) for (let step = 20; step <= 62; step++) {
+    const fontScale = step / 20, { layout, room } = tabLabelRoom(width, fontScale);
+    assert.ok(room >= household * fontScale, `${width} pt at ${fontScale}x: ${layout} leaves ${room.toFixed(1)} pt`);
+  }
+});
+test('tabs stay in one row at moderate text sizes and have a line height', () => {
+  for (const fontScale of [1, 1.2, 1.4]) assert.equal(tabLabelRoom(390, fontScale).layout, 'row', `${fontScale}x`);
+  for (const fontScale of [1.6, 2, 3.1]) assert.equal(tabLabelRoom(390, fontScale).layout, 'stacked', `${fontScale}x`);
+  assert.equal(tabLabelRoom(800, 1).layout, 'rail'); assert.equal(tabLabelRoom(800, 1.6).layout, 'rail');
+  assert.ok(tabLabelRoom(390, 1).lineHeight >= 18);
+});
