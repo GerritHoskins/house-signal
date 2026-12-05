@@ -275,11 +275,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/Dashboard.tsx`
 **Scope:** S
 
-### - [ ] Task 24: Finish the keyboard flow (U9)
+### - [x] Task 24: Finish the keyboard flow (U9)
 **Description:** Chain fields with next and submit keys in setup, card editor and Explore, set `keyboardDismissMode` on scroll views, add name autofill props, and stop `Field` reading its label and hint twice.
 **Acceptance criteria:**
-- [ ] Each form can be completed and submitted from the keyboard
-- [ ] A screen reader reads each field's label and hint once
+- [x] Each form can be completed and submitted from the keyboard (test doubles; the iOS number pad has no return key, so the interval field still needs the Review button there)
+- [x] A screen reader reads each field's label and hint once (visible copies hidden; not tried with a screen reader)
 **Verification:** `tests/ui-editor.test.ts`; `npm run check`; device check [device]
 **Dependencies:** None
 **Files:** `src/ui/AccessScreens.tsx`, `src/ui/CardEditor.tsx`, `src/ui/Explore.tsx`, `src/ui/components.tsx`

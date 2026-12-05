@@ -143,14 +143,14 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
       keyboardContainer.current?.measureInWindow((_x, y) => setKeyboardOffset(y));
     }}>
     <KeyboardAvoidingView style={shell.fill} behavior="padding" keyboardVerticalOffset={keyboardOffset}>
-      {!shared || props.loading || !props.configured ? <View style={shell.fill}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {!shared || props.loading || !props.configured ? <View style={shell.fill}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {props.loading ? <Panel><ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading household" /><Heading>Opening your household…</Heading><Caption>Checking the saved copy and your sign-in session.</Caption></Panel>
           : !props.configured ? <><HouseArt /><Text accessibilityRole="header" style={styles.title}>A home, a few shared moments.</Text><Panel><Heading>This build is not connected yet</Heading><Body>Your household service must be configured before you can sign in or share reports.</Body><Caption>Ask the person setting up HouseSignal for the configured private installation. No activity has been recorded.</Caption></Panel></>
             : !props.session ? <AuthScreen {...props} /> : <>{recovering ? <AuthScreen {...props} /> : null}<SetupScreen {...props} /></>}
       </ScrollView>{banner}</View> : <><View style={[shell.fill, expanded && shell.horizontal, recoveryOpen && shell.hidden]} accessibilityElementsHidden={recoveryOpen} importantForAccessibility={recoveryOpen ? 'no-hide-descendants' : 'auto'}>
         {expanded ? navigation : null}
         <View style={shell.fill}>
-          <ScrollView ref={homeScroll} style={nav.tab !== 'home' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'home'} importantForAccessibility={nav.tab === 'home' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={nav.home === 'board' ? refresh : undefined}>
+          <ScrollView ref={homeScroll} style={nav.tab !== 'home' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'home'} importantForAccessibility={nav.tab === 'home' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" refreshControl={nav.home === 'board' ? refresh : undefined}>
             {nav.tab === 'home' ? notices : null}
             <MotionView transitionKey={`${nav.tab}:${homeStep}:${nav.selectedCardId ?? ''}`} nested={nav.home !== 'board'}>
               {nav.home === 'editor' && nav.edit && editingCard ? <CardEditor {...editProps('edit', nav.edit)} />
@@ -161,7 +161,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
                     onResumeEdit={resumeEdit} onCreateCard={openExplore} onOpenCard={openHistory} />}
             </MotionView>
           </ScrollView>
-          <ScrollView ref={exploreScroll} style={nav.tab !== 'explore' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'explore'} importantForAccessibility={nav.tab === 'explore' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={exploreScroll} style={nav.tab !== 'explore' && shell.hidden} accessibilityElementsHidden={nav.tab !== 'explore'} importantForAccessibility={nav.tab === 'explore' ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {nav.tab === 'explore' ? notices : null}
             <MotionView transitionKey={`${nav.tab}:${exploreStep}`} nested={!!nav.create}>
               <View style={nav.create ? shell.hidden : undefined} accessibilityElementsHidden={!!nav.create} importantForAccessibility={nav.create ? 'no-hide-descendants' : 'auto'}>
@@ -177,7 +177,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
         </View>
         {!expanded ? navigation : null}
       </View>
-      {recovering ? <ScrollView style={[shell.fill, !recoveryOpen && shell.hidden]} accessibilityElementsHidden={!recoveryOpen} importantForAccessibility={recoveryOpen ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {recovering ? <ScrollView style={[shell.fill, !recoveryOpen && shell.hidden]} accessibilityElementsHidden={!recoveryOpen} importantForAccessibility={recoveryOpen ? 'auto' : 'no-hide-descendants'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Button title="Keep recording" tone="quiet" disabled={props.busy} onPress={() => { Keyboard.dismiss(); setRecoveryOpen(false); }} />
         {props.error ? <Text accessibilityRole="alert" style={styles.errorText}>{props.error}</Text> : null}
         <AuthScreen {...props} active={recoveryOpen} />

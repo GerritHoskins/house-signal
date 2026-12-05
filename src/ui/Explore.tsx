@@ -42,7 +42,7 @@ export function Explore({ busy, onChoose, focusKey }: { busy: boolean; onChoose(
     <Disclosure title="Not sure where it fits?">
       <Body>A description can suggest a local template. No AI or network is used.</Body>
       <Field label="What would you like to record?" initialValue={description} onChangeText={setDescription} maxLength={160}
-        editable={!busy} placeholder="For example, watering the balcony plants" />
+        editable={!busy} placeholder="For example, watering the balcony plants" returnKeyType="search" onSubmitEditing={() => { if (description.trim()) suggest(); }} />
       <Button title="Find a template" tone="secondary" disabled={busy || !description.trim()} onPress={suggest} />
       {suggestions?.length === 0 ? <Body>{noTemplate}</Body> : null}
       {suggestions?.map(template => <View key={template.key} style={explore.suggestion}>
