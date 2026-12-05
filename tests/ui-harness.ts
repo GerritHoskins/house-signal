@@ -47,6 +47,12 @@ export class UiHarness {
   /** Paths of the host nodes given screen-reader focus, in order. */
   accessibilityFocus: string[] = [];
   private backListeners: (() => boolean | null | undefined)[] = [];
+  private mocks = new Map<string, any>();
+  /**
+   * Replaces a module for everything loaded afterwards. `id` is a package name, or a project
+   * file without its extension, such as `src/auth/client`.
+   */
+  mock(id: string, exports: any) { this.mocks.set(id, exports); }
 
   private hook(): Hook {
     if (!this.current) throw new Error('A hook ran outside a component.');
@@ -92,6 +98,7 @@ export class UiHarness {
       this.backListeners.push(listener);
       return { remove: () => { const index = this.backListeners.indexOf(listener); if (index >= 0) this.backListeners.splice(index, 1); } };
     } },
+    AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
     Share: { share: async () => { if (this.shareFails) throw new Error('No share sheet.'); return { action: 'sharedAction' }; } },
     AccessibilityInfo: {
       announceForAccessibility: (message: string) => { this.announcements.push(message); },
@@ -121,6 +128,8 @@ export class UiHarness {
     this.modules.set(filename, module);
     const code = transformSync(readFileSync(filename, 'utf8'), { loader: filename.endsWith('.tsx') ? 'tsx' : 'ts', format: 'cjs', jsx: 'transform', target: 'node22' }).code;
     const localRequire = (id: string): any => {
+      const mockKey = id.startsWith('.') ? path.relative(process.cwd(), path.resolve(path.dirname(filename), id)).split(path.sep).join('/') : id;
+      if (this.mocks.has(mockKey)) return this.mocks.get(mockKey);
       if (id === 'react') return this.react;
       if (id === 'react-native') return this.native;
       if (id === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView' };
@@ -130,7 +139,7 @@ export class UiHarness {
       return createRequire(filename)(id);
     };
     const wrapper = vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
-      console, Error, Date, Promise, Map, Set,
+      console, Error, Date, Promise, Map, Set, setTimeout, clearTimeout, AbortController, Response,
       requestAnimationFrame: (callback: () => void) => { const id = ++this.frameId; this.frames.set(id, callback); return id; },
       cancelAnimationFrame: (id: number) => this.frames.delete(id), setInterval: () => 1, clearInterval() {},
     }, { filename });

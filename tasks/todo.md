@@ -343,11 +343,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `App.tsx`, new `src/session/useHouseholdSession.ts`, new `src/session/actions.ts`
 **Scope:** M
 
-### - [ ] Task 29: Test the session orchestration (C8, C9)
+### - [x] Task 29: Test the session orchestration (C8, C9)
 **Description:** Add tests for `attachHousehold`, the user-switch wipe, `forgetHousehold`, and the choice of `expectedRevision` and `cycleId`.
 **Acceptance criteria:**
-- [ ] Each listed flow has a test, including a stale-epoch case
-- [ ] Inverting a fencing condition makes a test fail
+- [x] Each listed flow has a test, including a stale-epoch case
+- [x] Inverting a fencing condition makes a test fail
+**Result:** seven tests run the real hook, store, coordinator and remote client over an in-memory database and a scripted service. Of 18 single mutations, 10 are caught. The other 8 are layered or redundant guards: removing the launch guards together, the attach guards together, or both epoch bumps together is caught; `isCurrent`, the refresh guard and the epoch bump in `forgetHousehold` stay uncaught because `coordinator.stop()` already covers the same cases.
 **Verification:** `npm run check`; one manual mutation check
 **Dependencies:** Task 28
 **Files:** new `tests/session.test.ts`, `tests/ui-harness.ts`
