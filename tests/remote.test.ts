@@ -215,3 +215,23 @@ test('a server without the unchanged flag is asked the old way, once and from th
   assert.deepEqual(await remote.pullIfChanged(ids.household, 4), snapshot(4));
   assert.deepEqual(sent.map(args => 'p_unchanged_ok' in args), [true, false, false]);
 });
+
+test('a snapshot or acknowledgement with a malformed record is refused when it arrives', async () => {
+  const damaged = [
+    { ...snapshot(2), cards: [{ ...snapshot(2).cards[0], id: 12 }] },
+    { ...snapshot(2), activities: [{ ...activity(), action: 'deleted' }] },
+    { ...snapshot(2), members: [{ id: ids.user, role: 'owner' }] },
+    { ...snapshot(2), serverTime: null },
+  ];
+  for (const data of damaged) {
+    const remote = createRemote(rpcClient(async () => ok(data)));
+    await assert.rejects(remote.pull(ids.household, 0), /invalid household snapshot/);
+    await assert.rejects(remote.pullIfChanged(ids.household, 0), /invalid household snapshot/);
+  }
+  const whole = snapshot(2, [activity()]);
+  await assert.rejects(createRemote(rpcClient(async () => ok(whole))).pull(ids.other, 0), /invalid household snapshot/, 'a snapshot of another household');
+  assert.equal(await createRemote(rpcClient(async () => ok(whole))).pull(ids.household, 0), whole);
+  for (const data of [{ status: 'accepted', operationId: ids.record, reason: null, revision: 2 }, { status: 'accepted', operationId: ids.operation, reason: 7, revision: 2 }, { status: 'accepted', operationId: ids.operation, reason: null, revision: 'two' }]) {
+    await assert.rejects(createRemote(rpcClient(async () => ok(data))).apply(operation()), /invalid acknowledgement/);
+  }
+});

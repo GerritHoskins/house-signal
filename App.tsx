@@ -10,6 +10,7 @@ import { authStorageKey, configurationError, secureStorage, supabase } from './s
 import { resetDamagedSession } from './src/auth/resetSession';
 import { signOutLocally } from './src/auth/signOut';
 import type { Invitation, LocalState, Operation } from './src/domain/types';
+import { parseId, parseIdentity, parseInvitation, parseOptionalId } from './src/domain/parse';
 import { validateCardConfig } from './src/domain/rules';
 import { authError, createRemote, remoteError } from './src/remote/supabaseRemote';
 import { openHouseholdDatabase } from './src/storage/expoDatabase';
@@ -112,9 +113,7 @@ export default function App() {
         const saved = await secureStorage.getItem('active-person');
         if (!alive) return;
         if (saved) {
-          const person = JSON.parse(saved) as { userId: string; email: string };
-          if (typeof person.userId !== 'string' || typeof person.email !== 'string') throw new Error('Saved identity is unavailable.');
-          setCachedIdentity(person); setReauthRequired(true);
+          setCachedIdentity(parseIdentity(JSON.parse(saved))); setReauthRequired(true);
         }
       }
       setSession(data.session);
@@ -172,7 +171,8 @@ export default function App() {
         if (problem.kind === 'unauthorized' && generation === epoch.current) setReauthRequired(true);
         throw problem;
       }
-      if (data) await attachHousehold(userId, data as string, generation);
+      const current = parseOptionalId(data);
+      if (current) await attachHousehold(userId, current, generation);
     })().catch(failure => { if (generation === epoch.current) setError(message(failure)); })
       .finally(() => { if (generation === epoch.current) setLoading(false); });
     return () => { ++epoch.current; coordinator.current?.stop(); };
@@ -208,7 +208,8 @@ export default function App() {
     try { await work(); } catch (failure) { setError(message(failure)); throw failure; }
     finally { setBusy(false); }
   };
-  const rpc = async <T,>(name: string, args?: Record<string, unknown>): Promise<T> => {
+  /** The result is unchecked; each caller parses what it expects. */
+  const rpc = async (name: string, args?: Record<string, unknown>): Promise<unknown> => {
     if (!supabase) throw new Error(configurationError ?? 'Connection is not configured.');
     const { data, error: failure, status: httpStatus } = await supabase.rpc(name, args);
     if (failure) {
@@ -217,7 +218,7 @@ export default function App() {
       if (problem.kind === 'unauthorized') setReauthRequired(true);
       throw problem;
     }
-    return data as T;
+    return data;
   };
   const requireHousehold = () => {
     if (!store.current || !local.snapshot || local.accessRevoked) throw new Error('Open an authorized household first.');
@@ -288,12 +289,12 @@ export default function App() {
     })(),
     onCreateHousehold: (name, displayName) => run(async () => {
       if (!userId) throw new Error('Sign in first.');
-      const id = await rpc<string>('hs_create_household', { p_name: name.trim(), p_display_name: displayName.trim() });
+      const id = parseId(await rpc('hs_create_household', { p_name: name.trim(), p_display_name: displayName.trim() }));
       await attachHousehold(userId, id, epoch.current);
     })(),
     onJoinHousehold: (token, displayName) => run(async () => {
       if (!userId) throw new Error('Sign in first.');
-      const id = await rpc<string | null>('hs_accept_invite', { p_token: token.trim(), p_display_name: displayName.trim() });
+      const id = parseOptionalId(await rpc('hs_accept_invite', { p_token: token.trim(), p_display_name: displayName.trim() }));
       if (!id) throw new Error('Invitation unavailable or too many attempts. Check the code or try again later.');
       await attachHousehold(userId, id, epoch.current, true);
     })(),
@@ -323,12 +324,12 @@ export default function App() {
       dismissedErrors.reset();
       if (coordinator.current && !local.accessRevoked) await coordinator.current.sync();
       else if (userId) {
-        const id = await rpc<string | null>('hs_current_household');
+        const id = parseOptionalId(await rpc('hs_current_household'));
         if (id) await attachHousehold(userId, id, epoch.current, true);
         else setNotice('No current household membership. Create a household or accept a new invitation.');
       }
     }),
-    onInvite: run(async () => { setInvitation(await rpc<Invitation>('hs_create_invite', { p_household_id: requireHousehold() })); }),
+    onInvite: run(async () => { setInvitation(parseInvitation(await rpc('hs_create_invite', { p_household_id: requireHousehold() }))); }),
     onRevokeInvites: run(async () => { await rpc('hs_revoke_invites', { p_household_id: requireHousehold() }); setInvitation(null); setNotice('Outstanding invitations revoked.'); }),
     onRemoveMember: memberId => run(async () => { await rpc('hs_remove_member', { p_household_id: requireHousehold(), p_member_id: memberId }); await coordinator.current?.sync(); })(),
     onLeave: run(async () => { await rpc('hs_remove_member', { p_household_id: requireHousehold(), p_member_id: userId }); await forgetHousehold(); setNotice('You left the household. Local household records were cleared.'); }),
