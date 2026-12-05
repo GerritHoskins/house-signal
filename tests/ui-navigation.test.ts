@@ -127,3 +127,19 @@ test('a reconnect form left on its code step does not capture back while the boa
   assert.equal(ui.back(), true); assert.match(ui.text(), /Maple House/);
   ui.dispose();
 });
+test('card history follows the shared rules when a withdrawal or dismissal is filed under another card', () => {
+  const ui = new UiHarness(), { HouseSignalView } = ui.load('src/ui/HouseSignalView.tsx'); const input = viewProps();
+  const record = { operationId: 'op', householdId: 'home', cardId: 'plants', cardName: 'Kitchen herbs', action: 'done', actionLabel: 'Report watered', actorId: 'alex', actorName: 'Alex', source: 'human',
+    eventAt: '2026-11-07T09:00:00Z', acceptedAt: '2026-11-07T09:01:00Z', cycleId: null, targetId: null, status: 'accepted', reason: null } as const;
+  input.local.snapshot!.activities = [
+    { ...record, id: 'kept', revision: 1 }, { ...record, id: 'kept-too', revision: 7 }, { ...record, id: 'open-too', revision: 8, status: 'conflict' }, { ...record, id: 'withdrawn', revision: 2 }, { ...record, id: 'attempt', revision: 3, status: 'conflict' }, { ...record, id: 'open', revision: 4, status: 'conflict' },
+    { ...record, id: 'withdrawal', revision: 5, cardId: 'other', action: 'corrected', targetId: 'withdrawn' }, { ...record, id: 'dismissal', revision: 6, cardId: 'other', action: 'dismissed', targetId: 'attempt' },
+  ];
+  ui.mount(HouseSignalView, input); ui.press('View Kitchen herbs history');
+  const shown = (label: string) => ui.nodes.filter(node => !node.hidden && node.type === 'Pressable' && node.props.accessibilityLabel === label).length;
+  assert.equal(shown('Withdraw report'), 2, 'only reports that still count can be withdrawn');
+  assert.equal(shown('Dismiss attempt'), 2, 'only attempts that are still open can be dismissed');
+  const tags = (text: string) => ui.nodes.filter(node => !node.hidden && node.type === 'Text' && node.text === text).length;
+  assert.deepEqual([tags('Withdrawn'), tags('Dismissed'), tags('Not applied')], [1, 1, 2]);
+  ui.dispose();
+});

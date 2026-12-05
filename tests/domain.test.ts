@@ -64,3 +64,16 @@ test('local template proposals are supported configurations without activity or 
     assert.doesNotThrow(() => validateCardConfig({ ...proposal, id: ids.card }));
   }
 });
+test('one template catalog serves suggestions and the card chooser', async () => {
+  const { templateConfigs } = await import('../src/domain/templates');
+  const { cardTemplates } = await import('../src/ui/editorState');
+  assert.deepEqual(Object.keys(templateConfigs).sort(), ['event', 'last_done', 'laundry', 'plants', 'trash']);
+  assert.deepEqual(cardTemplates.map(template => template.key).sort(), Object.keys(templateConfigs).sort());
+  for (const template of cardTemplates) assert.equal(template.config, templateConfigs[template.key as keyof typeof templateConfigs], template.key);
+  assert.deepEqual(suggestTemplates('water the plants'), [templateConfigs.plants]);
+  assert.deepEqual(suggestTemplates('washing'), [templateConfigs.laundry]);
+  assert.deepEqual(suggestTemplates('recycling day'), [templateConfigs.trash]);
+  assert.deepEqual(suggestTemplates('take out the garbage'), [{ ...templateConfigs.trash, name: 'Trash' }]);
+  assert.deepEqual(suggestTemplates('Clean the filter'), [{ ...templateConfigs.event, name: 'Clean the filter' }, { ...templateConfigs.last_done, name: 'Clean the filter' }]);
+  assert.notEqual(suggestTemplates('washing')[0], templateConfigs.laundry, 'a suggestion is a copy');
+});

@@ -1,5 +1,5 @@
 import type { Activity, Card, OutboxEntry, ReportAction } from '../domain/types';
-import { activeReports, freshness, nextLaundryAction, unresolvedConflicts } from '../domain/rules';
+import { activeReports, freshness, nextLaundryAction, orderHistory, unresolvedConflicts } from '../domain/rules';
 
 export function dateTime(value: string | null): string {
   if (!value) return 'Not yet synced';
@@ -109,7 +109,7 @@ export function queuePresentation(entry: OutboxEntry, activities: readonly Activ
     subject, target,
   };
   if (operation.kind === 'correct') {
-    const stillCounts = target?.status === 'accepted' && !activities.some(item => item.action === 'corrected' && item.status === 'accepted' && item.targetId === target.id);
+    const stillCounts = !!target && activeReports(activities).some(report => report.id === target.id);
     return { title: 'Withdrawal saved on this phone', subject, target,
       detail: stillCounts ? 'Not shared yet. The original report still counts until the withdrawal is accepted.' : 'Not shared yet. This phone-only withdrawal has not changed shared history.' };
   }
@@ -145,14 +145,13 @@ export function activitiesByCard(activities: readonly Activity[]): Map<string, A
   return groups;
 }
 
+/** What a card shows, taken from the domain rules; no rule is decided here. */
 export function reportState(card: Card, activities: Activity[], now = Date.now()) {
-  const history = activities.filter(a => a.cardId === card.id).sort((a, b) => b.revision - a.revision || b.id.localeCompare(a.id));
-  const corrected = new Set(history.filter(a => a.action === 'corrected' && a.status === 'accepted').map(a => a.targetId));
-  const dismissed = new Set(history.filter(a => a.action === 'dismissed' && a.status === 'accepted').map(a => a.targetId));
+  const history = orderHistory(activities.filter(a => a.cardId === card.id));
   const reports = activeReports(activities, card.id);
   const last = reports[0] ?? null;
   const conflicts = unresolvedConflicts(activities, card.id);
   const fresh = freshness(card, activities, now);
   const old = fresh.state === 'outdated';
-  return { history, corrected, dismissed, reports, last, conflicts, old, fresh };
+  return { history, reports, last, conflicts, old, fresh };
 }
