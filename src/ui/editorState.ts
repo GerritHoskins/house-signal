@@ -1,6 +1,8 @@
 import type { Card, CardKind, Preset } from '../domain/types';
+import { templateConfigs, type TemplateKey } from '../domain/templates';
 import type { CardDraft } from './types';
 
+/** A template's wording for the chooser. Its configuration comes from the domain catalog. */
 export interface CardTemplate {
   key: string;
   label: string;
@@ -9,13 +11,14 @@ export interface CardTemplate {
   config: Omit<CardDraft, 'id'>;
 }
 
-export const cardTemplates: readonly CardTemplate[] = [
-  { key: 'plants', label: 'Plants', description: 'A small note for the green things you share.', about: 'Keep the last watering report in view. You choose whether an older report needs a little more context.', config: { name: 'Plants', kind: 'last_done', preset: 'plants', actionLabel: 'Report watered', freshnessHours: null } },
-  { key: 'laundry', label: 'Laundry', description: 'Follow the reports, from start to taken out.', about: 'Three deliberate reports: started, cycle finished, then removed. HouseSignal does not detect the washing machine.', config: { name: 'Laundry', kind: 'laundry', preset: 'laundry', actionLabel: 'Report started', freshnessHours: null } },
-  { key: 'trash', label: 'Recycling', description: 'Leave a little clarity about the bins.', about: 'Keep each report that someone took the recycling out. No schedules or reminders.', config: { name: 'Recycling', kind: 'event', preset: 'trash', actionLabel: 'Report taken out', freshnessHours: null } },
-  { key: 'event', label: 'Custom event', description: 'A record each time something happens.', about: 'Keep separate reports of an activity you name. Each deliberate tap is its own report.', config: { name: 'Custom event', kind: 'event', preset: 'custom', actionLabel: 'Report done', freshnessHours: null } },
-  { key: 'last_done', label: 'Custom last-done', description: 'The most recent report, easy to find.', about: 'Keep the latest report at a glance, with the full history behind it. An optional interval is always your choice.', config: { name: 'Custom last-done', kind: 'last_done', preset: 'custom', actionLabel: 'Report done', freshnessHours: null } },
+const templateCopy: readonly (Omit<CardTemplate, 'key' | 'config'> & { key: TemplateKey })[] = [
+  { key: 'plants', label: 'Plants', description: 'A small note for the green things you share.', about: 'Keep the last watering report in view. You choose whether an older report needs a little more context.' },
+  { key: 'laundry', label: 'Laundry', description: 'Follow the reports, from start to taken out.', about: 'Three deliberate reports: started, cycle finished, then removed. HouseSignal does not detect the washing machine.' },
+  { key: 'trash', label: 'Recycling', description: 'Leave a little clarity about the bins.', about: 'Keep each report that someone took the recycling out. No schedules or reminders.' },
+  { key: 'event', label: 'Custom event', description: 'A record each time something happens.', about: 'Keep separate reports of an activity you name. Each deliberate tap is its own report.' },
+  { key: 'last_done', label: 'Custom last-done', description: 'The most recent report, easy to find.', about: 'Keep the latest report at a glance, with the full history behind it. An optional interval is always your choice.' },
 ];
+export const cardTemplates: readonly CardTemplate[] = templateCopy.map(copy => ({ ...copy, config: templateConfigs[copy.key] }));
 
 export interface EditorFields {
   name: string;

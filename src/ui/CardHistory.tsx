@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Activity, Card } from '../domain/types';
+import { canCorrect } from '../domain/rules';
 import { Body, Button, Caption, CardSymbol, ConfirmDialog, Disclosure, Heading, ScreenTitle, Tag, colors, radius, styles } from './components';
 import { actionText, cardEntries, clockDisagrees, dateTime, historyRelationship, originalCardName, reportedCardName, reportState, reportWording } from './format';
 import { QueueEntry } from './Dashboard';
@@ -16,7 +17,7 @@ export function CardHistory(props: HouseSignalViewProps & { card: Card; onClose(
   const state = reportState(card, activities, now);
   const knownOperations = new Set(state.history.map(activity => activity.operationId));
   const queued = cardEntries(props.local.outbox, card.id).filter(entry => !knownOperations.has(entry.operation.id));
-  const lastReport = state.reports[0];
+  const counting = new Set(state.reports.map(report => report.id)), open = new Set(state.conflicts.map(conflict => conflict.id));
   const hasPending = queued.some(entry => entry.status === 'pending');
   const actorName = props.local.snapshot?.members.find(member => member.id === props.session?.userId)?.displayName;
   const editReason = hasPending ? 'Share this card’s pending changes before editing its details.' : props.editBlockedReason;
@@ -47,13 +48,12 @@ export function CardHistory(props: HouseSignalViewProps & { card: Card; onClose(
     {state.history.length === 0 ? <Body>Your first shared report will appear here. Phone-only changes stay above until accepted.</Body> : null}
     <View style={historyStyles.history}>
       {state.history.slice(0, visible).map(activity => {
-        const corrected = state.corrected.has(activity.id);
-        const dismissed = state.dismissed.has(activity.id);
         const isCorrection = activity.action === 'corrected' || activity.action === 'dismissed';
+        const corrected = activity.status === 'accepted' && !isCorrection && !counting.has(activity.id);
+        const dismissed = activity.status === 'conflict' && !open.has(activity.id);
         const target = activity.targetId ? state.history.find(item => item.id === activity.targetId) : null;
         const correction = state.history.find(item => item.action === 'corrected' && item.status === 'accepted' && item.targetId === activity.id);
-        const canCorrect = activity.status === 'accepted' && !isCorrection && !corrected && (card.kind !== 'laundry' || lastReport?.id === activity.id);
-        const canResolve = activity.status === 'conflict' && !dismissed;
+        const withdrawable = canCorrect(activity, activities, card), canResolve = open.has(activity.id);
         return <View key={activity.id} style={historyStyles.entry}>
           <Text accessibilityRole="header" style={historyStyles.entryHeading}>{historyRelationship(activity, state.history)}</Text>
           {activity.status === 'conflict' ? <Tag text={dismissed ? 'Dismissed' : 'Not applied'} warning={!dismissed} /> : corrected ? <Tag text="Withdrawn" /> : null}
@@ -71,7 +71,7 @@ export function CardHistory(props: HouseSignalViewProps & { card: Card; onClose(
             {isCorrection ? <Caption>This audit record cannot itself be withdrawn. Earlier records keep their captured wording.</Caption> : null}
             {target ? <Body>{activity.action === 'corrected' ? 'Withdraws' : 'Dismisses'} {originalCardName(target)} · {actionText(target)} · {target.actorName}.</Body> : isCorrection ? <Caption>The linked original report’s details are unavailable in this copy. Its saved reference is retained.</Caption> : null}
           </Disclosure>
-          {canCorrect ? <Button title="Withdraw report" tone="quiet" disabled={props.busy || hasPending} onPress={() => setConfirmation({ kind: 'correct', activity })} /> : null}
+          {withdrawable ? <Button title="Withdraw report" tone="quiet" disabled={props.busy || hasPending} onPress={() => setConfirmation({ kind: 'correct', activity })} /> : null}
           {canResolve ? <Button title="Dismiss attempt" tone="quiet" disabled={props.busy || hasPending} onPress={() => setConfirmation({ kind: 'resolve', activity })} /> : null}
         </View>;
       })}

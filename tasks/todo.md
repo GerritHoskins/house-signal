@@ -308,9 +308,15 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 ### - [ ] Task 26: Use one copy of each domain rule (C7)
 **Description:** Make the UI call `canCorrect` and `orderHistory` from `src/domain/rules.ts`, merge the two template catalogs, and list unused code for removal.
 **Acceptance criteria:**
-- [ ] No rule is implemented in both `src/domain` and `src/ui`
-- [ ] One template catalog
-- [ ] Dead-code list reviewed by the owner before anything is deleted
+- [x] No rule is implemented in both `src/domain` and `src/ui` (history order, which reports count, which attempts are open and what can be withdrawn now come from `rules.ts`; the editor's field messages still repeat the limits in `validateCardConfig`)
+- [x] One template catalog (`templateConfigs` in `src/domain/templates.ts`; the chooser adds only wording)
+- [ ] Dead-code list reviewed by the owner before anything is deleted (list below; nothing deleted)
+
+**Unused code found (no reference in `src` or `App.tsx`):**
+- `historyPage` in `src/domain/rules.ts` (used only by `tests/domain.test.ts`)
+- `Section` component and `styles.section` in `src/ui/components.tsx`
+- Shared styles `brand`, `counter`, `divider`, `spread`, `row`, `error` in `src/ui/components.tsx`
+- Icons `people`, `back`, `check`, `warning`, `sync`, `edit` in `iconSources`, with their `.png` and `.svg` files in `assets/design` (`household` reuses `people.png`, so that file stays)
 **Verification:** `tests/domain.test.ts`, `tests/ui-presentation.test.ts`; `npm run check`
 **Dependencies:** Task 17
 **Files:** `src/ui/CardHistory.tsx`, `src/ui/format.ts`, `src/ui/editorState.ts`, `src/domain/templates.ts`, `src/domain/rules.ts`
