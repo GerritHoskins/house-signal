@@ -178,12 +178,13 @@ export function SetupScreen(props: HouseSignalViewProps) {
         <View style={accessStyles.choice}><Button title="Join household" tone={mode === 'join' ? 'secondary' : 'quiet'} selected={mode === 'join'} disabled={props.busy} onPress={() => { setMode('join'); setValidation(null); }} /></View>
       </View>
       <Field key="name" label="Your name in reports" initialValue={name} onChangeText={value => { setName(value); setValidation(null); }} inputRef={nameRef}
-        error={validation?.field === 'name' ? validation.message : undefined} maxLength={60} autoComplete="given-name" editable={!props.busy} hint="The name shown with your reports." />
+        error={validation?.field === 'name' ? validation.message : undefined} maxLength={60} autoComplete="given-name" textContentType="givenName" autoCapitalize="words" editable={!props.busy} hint="The name shown with your reports."
+        returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => (mode === 'create' ? householdRef : tokenRef).current?.focus()} />
       {mode === 'create' ? <Field key="household" label="Household name" initialValue={householdName} onChangeText={value => { setHouseholdName(value); setValidation(null); }} inputRef={householdRef}
-        error={validation?.field === 'householdName' ? validation.message : undefined} maxLength={80} editable={!props.busy} hint="Up to 80 characters." />
+        error={validation?.field === 'householdName' ? validation.message : undefined} maxLength={80} editable={!props.busy} hint="Up to 80 characters." returnKeyType="done" onSubmitEditing={submit} />
         : <Field key="invitation" label="Invitation code" initialValue={token} onChangeText={value => { setToken(value); setValidation(null); }} inputRef={tokenRef}
           error={validation?.field === 'token' ? validation.message : undefined} autoCapitalize="none" autoCorrect={false} editable={!props.busy}
-          placeholder="Paste the code you received" hint="Single use, valid for 24 hours. A household has room for two adults." />}
+          placeholder="Paste the code you received" hint="Single use, valid for 24 hours. A household has room for two adults." returnKeyType="done" onSubmitEditing={submit} />}
       <Button title={props.busy ? 'Connecting…' : mode === 'create' ? 'Create our household' : 'Accept invitation'} disabled={props.busy || !!remoteReason} onPress={submit} />
       {remoteReason ? <Caption>{remoteReason} Setting up shared access requires an active connection and sign-in.</Caption> : null}
     </View> : null}

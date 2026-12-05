@@ -111,15 +111,17 @@ export function CardEditor({ card, draft, busy, focusKey, onChange, onSave, onSa
     <ScreenTitle focusKey={focusKey}>{editing ? 'Edit card details' : 'Set up your card'}</ScreenTitle>
     <Field key={`name-${draftKey}`} label="Card name" initialValue={draft.name} onChangeText={value => setField('name', value)} inputRef={nameRef}
       maxLength={80} editable={!blocked} placeholder="For example, Balcony plants" hint="Up to 80 characters."
-      error={validation?.field === 'name' ? validation.message : undefined} />
+      error={validation?.field === 'name' ? validation.message : undefined}
+      returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => (draft.kind !== 'laundry' ? actionRef : hoursRef).current?.focus()} />
     {draft.kind !== 'laundry' ? <Field key={`action-${draftKey}`} label="Report button label" initialValue={draft.actionLabel}
       onChangeText={value => setField('actionLabel', value)} inputRef={actionRef} maxLength={40} editable={!blocked}
       hint="What a deliberate tap will record. Up to 40 characters."
-      error={validation?.field === 'actionLabel' ? validation.message : undefined} /> : null}
+      error={validation?.field === 'actionLabel' ? validation.message : undefined}
+      returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => hoursRef.current?.focus()} /> : null}
     <Field key={`hours-${draftKey}`} label="Older report interval · optional" initialValue={draft.hours} onChangeText={value => setField('hours', value)} inputRef={hoursRef}
       keyboardType="number-pad" maxLength={4} editable={!blocked} placeholder="Leave blank, or enter hours"
       hint="Blank, or 1–8,760 whole hours. Adds context to older reports; it does not create reminders."
-      error={validation?.field === 'hours' ? validation.message : undefined} />
+      error={validation?.field === 'hours' ? validation.message : undefined} returnKeyType="done" onSubmitEditing={review} />
     <View style={editor.note}>
       <Body>{draft.kind === 'laundry' ? 'Three explicit laundry reports.' : draft.kind === 'event' ? 'Each intentional report is kept separately.' : 'The latest accepted report appears on the board.'}</Body>
       {editing ? <Caption>Card type and preset stay unchanged. Earlier reports keep their captured wording.</Caption> : null}

@@ -52,10 +52,11 @@ export function Field({ label, hint, error, inputRef, initialValue, ...props }: 
   // Native owns live edits (controlled inputs reorder fast native typing);
   // onChangeText tracks form state. Change the field's key to replace its text.
   const [defaultValue] = useState(initialValue);
-  return <View style={styles.field}><Text style={styles.label}>{label}</Text>
+  // The input carries the label and hint for screen readers, so the visible copies are hidden from them.
+  return <View style={styles.field}><Text accessible={false} importantForAccessibility="no" style={styles.label}>{label}</Text>
     <TextInput ref={inputRef} accessibilityLabel={label} accessibilityHint={[hint, error].filter(Boolean).join(' ')} placeholderTextColor={colors.muted} selectionColor={colors.primary}
       {...props} defaultValue={defaultValue} style={[styles.input, props.multiline && styles.multiline, error ? styles.invalidInput : null, props.style]} />
-    {hint ? <Text style={styles.caption}>{hint}</Text> : null}
+    {hint ? <Text accessible={false} importantForAccessibility="no" style={styles.caption}>{hint}</Text> : null}
     <ErrorText message={error} />
   </View>;
 }
