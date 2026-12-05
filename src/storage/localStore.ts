@@ -1,4 +1,5 @@
 import type { LocalState, Operation, OperationResult, OutboxEntry, Snapshot } from '../domain/types';
+import { parseOperation, parseSnapshot } from '../domain/parse';
 import { validateCardConfig } from '../domain/rules';
 
 export type SqlValue = string | number | null;
@@ -100,15 +101,30 @@ export class LocalStore {
       if (!await this.matches(tx, this.token)) return { ...EMPTY, outbox: [] };
       const meta = await tx.getFirst<Meta>('SELECT scope,generation,access_revoked FROM hs_meta WHERE id=1');
       const snapshot = await tx.getFirst<SnapshotRow>('SELECT body,cursor,synced_at FROM hs_snapshot WHERE id=1');
-      const rows = await tx.getAll<OutboxRow>('SELECT operation,status,error,created_at FROM hs_outbox ORDER BY ordinal');
+      const rows = await this.readable(tx, await tx.getAll<OutboxRow & { ordinal: number }>('SELECT ordinal,operation,status,error,created_at FROM hs_outbox ORDER BY ordinal'));
+      let saved: Snapshot | null = null;
+      if (snapshot) {
+        try { saved = parseSnapshot(JSON.parse(snapshot.body)); }
+        // A damaged copy is dropped with its cursor, so the next sync fetches everything again.
+        catch { await tx.run('DELETE FROM hs_snapshot WHERE id=1'); }
+      }
       return {
-        snapshot: snapshot ? JSON.parse(snapshot.body) as Snapshot : null,
-        lastSyncedAt: snapshot?.synced_at ?? null,
+        snapshot: saved,
+        lastSyncedAt: saved ? snapshot?.synced_at ?? null : null,
         accessRevoked: Boolean(meta?.access_revoked),
-        outbox: rows.map(row => ({ operation: JSON.parse(row.operation) as Operation, status: row.status,
-          error: row.error, createdAt: row.created_at })),
+        outbox: rows.map(({ row, operation }) => ({ operation, status: row.status, error: row.error, createdAt: row.created_at })),
       };
     });
+  }
+
+  /** A queued change that cannot be read can never be shared: it is marked rejected and left out. */
+  private async readable<Row extends { ordinal: number; operation: string }>(tx: SqlExecutor, rows: Row[]): Promise<{ row: Row; operation: Operation }[]> {
+    const kept: { row: Row; operation: Operation }[] = [];
+    for (const row of rows) {
+      try { kept.push({ row, operation: parseOperation(JSON.parse(row.operation)) }); }
+      catch { await tx.run("UPDATE hs_outbox SET status='rejected',error=? WHERE ordinal=?", ['This saved change could not be read and was not shared.', row.ordinal]); }
+    }
+    return kept;
   }
 
   /** What a sync needs before it talks to the server, without parsing the saved snapshot. */
@@ -117,9 +133,9 @@ export class LocalStore {
       if (!await this.matches(tx, this.token)) return { cursor: null, accessRevoked: false, pending: [] };
       const meta = await tx.getFirst<Meta>('SELECT scope,generation,access_revoked FROM hs_meta WHERE id=1');
       const snapshot = await tx.getFirst<{ cursor: number }>('SELECT cursor FROM hs_snapshot WHERE id=1');
-      const rows = await tx.getAll<{ operation: string }>("SELECT operation FROM hs_outbox WHERE status='pending' ORDER BY ordinal");
+      const rows = await tx.getAll<{ ordinal: number; operation: string }>("SELECT ordinal,operation FROM hs_outbox WHERE status='pending' ORDER BY ordinal");
       return { cursor: snapshot?.cursor ?? null, accessRevoked: Boolean(meta?.access_revoked),
-        pending: rows.map(row => JSON.parse(row.operation) as Operation) };
+        pending: (await this.readable(tx, rows)).map(({ operation }) => operation) };
     });
   }
 

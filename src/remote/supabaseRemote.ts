@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Operation, OperationResult, Snapshot } from '../domain/types';
+import { parseOperationResult, parseSnapshot } from '../domain/parse';
 import { SyncError } from '../sync/coordinator';
 
 const unreachable = 'The household service could not be reached. Check your connection and try again.';
@@ -54,12 +55,12 @@ export function createRemote(client: SupabaseClient) {
     try { return await Promise.race([pending, deadline]); }
     finally { clearTimeout(timer); }
   };
-  const full = (data: any, householdId: string): Snapshot => {
-    if (!data?.household || data.household.id !== householdId || !Number.isSafeInteger(data.cursor) ||
-        !Array.isArray(data.cards) || !Array.isArray(data.activities) || !Array.isArray(data.members)) {
-      throw new Error('The server returned an invalid household snapshot.');
-    }
-    return data as Snapshot;
+  const invalidSnapshot = 'The server returned an invalid household snapshot.';
+  const full = (data: unknown, householdId: string): Snapshot => {
+    let snapshot: Snapshot;
+    try { snapshot = parseSnapshot(data); } catch { throw new Error(invalidSnapshot); }
+    if (snapshot.household.id !== householdId) throw new Error(invalidSnapshot);
+    return snapshot;
   };
   const pull = async (householdId: string, cursor: number): Promise<Snapshot> => {
     const { data, error, status } = await request('hs_snapshot', { p_household_id: householdId, p_cursor: cursor });
@@ -72,10 +73,11 @@ export function createRemote(client: SupabaseClient) {
     async apply(operation: Operation): Promise<OperationResult> {
       const { data, error, status } = await request('hs_apply_operation', { p_operation: operation });
       if (error) throw remoteError({ ...error, status });
-      if (!data || !['accepted', 'rejected', 'conflict'].includes(data.status) || data.operationId !== operation.id) {
-        throw new Error('The server returned an invalid acknowledgement. Your report remains queued.');
-      }
-      return data as OperationResult;
+      const invalid = 'The server returned an invalid acknowledgement. Your report remains queued.';
+      let result: OperationResult;
+      try { result = parseOperationResult(data); } catch { throw new Error(invalid); }
+      if (result.operationId !== operation.id) throw new Error(invalid);
+      return result;
     },
     pull,
     /** Null when the household is still at `cursor`. Only for a caller that holds that copy. */
@@ -90,7 +92,7 @@ export function createRemote(client: SupabaseClient) {
       }
       if (error) throw remoteError({ ...error, status });
       if (data?.unchanged !== true) return full(data, householdId);
-      if (data.cursor !== cursor) throw new Error('The server returned an invalid household snapshot.');
+      if (data.cursor !== cursor) throw new Error(invalidSnapshot);
       return null;
     },
   };

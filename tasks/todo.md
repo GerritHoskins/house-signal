@@ -322,11 +322,11 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/CardHistory.tsx`, `src/ui/format.ts`, `src/ui/editorState.ts`, `src/domain/templates.ts`, `src/domain/rules.ts`
 **Scope:** M
 
-### - [ ] Task 27: Parse instead of cast at boundaries (C10)
+### - [x] Task 27: Parse instead of cast at boundaries (C10)
 **Description:** Replace `as Snapshot`, `as Operation` and `data as T` casts with validating parsers at the network and SQLite boundaries.
 **Acceptance criteria:**
-- [ ] A malformed snapshot or stored row produces a handled error, not a later crash
-- [ ] No unchecked cast remains on remote or stored data
+- [x] A malformed snapshot or stored row produces a handled error, not a later crash (a damaged saved snapshot is dropped and fetched again; an unreadable queued change is marked rejected and not shown)
+- [x] No unchecked cast remains on remote or stored data (parsers in `src/domain/parse.ts`; the `App.tsx` call sites have no test until task 29)
 **Verification:** new cases in `tests/remote.test.ts`, `tests/storage.test.ts`; `npm run check`
 **Dependencies:** Task 15
 **Files:** `src/remote/supabaseRemote.ts`, `src/storage/localStore.ts`, `App.tsx`, tests

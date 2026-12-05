@@ -77,3 +77,46 @@ test('one template catalog serves suggestions and the card chooser', async () =>
   assert.deepEqual(suggestTemplates('Clean the filter'), [{ ...templateConfigs.event, name: 'Clean the filter' }, { ...templateConfigs.last_done, name: 'Clean the filter' }]);
   assert.notEqual(suggestTemplates('washing')[0], templateConfigs.laundry, 'a suggestion is a copy');
 });
+
+test('snapshots, operations and acknowledgements are checked field by field', async () => {
+  const { parseSnapshot, parseOperation, parseOperationResult, parseInvitation, parseId, parseOptionalId, parseIdentity } = await import('../src/domain/parse');
+  const { activity, card, operation, snapshot } = await import('./storage-helper');
+  const good = snapshot(3, [activity()]);
+  assert.equal(parseSnapshot(good), good, 'a valid snapshot is returned as it is');
+  const legacy = structuredClone(good) as any; delete legacy.activities[0].cardName; delete legacy.activities[0].actionLabel; legacy.activities[0].actorId = null;
+  assert.doesNotThrow(() => parseSnapshot(legacy), 'copies saved before captured labels are still readable');
+  const broken: [string, (draft: any) => void][] = [
+    ['household', draft => { draft.household = null; }], ['household.id', draft => { draft.household.id = 7; }], ['household.revision', draft => { draft.household.revision = '3'; }],
+    ['cursor', draft => { draft.cursor = 1.5; }], ['serverTime', draft => { delete draft.serverTime; }],
+    ['members', draft => { draft.members = {}; }], ['members[0].displayName', draft => { delete draft.members[0].displayName; }], ['members[0].role', draft => { draft.members[0].role = 'guest'; }],
+    ['cards[0]', draft => { draft.cards[0] = 'card'; }], ['cards[0].id', draft => { draft.cards[0].id = 12; }], ['cards[0].kind', draft => { draft.cards[0].kind = 'timer'; }],
+    ['cards[0].preset', draft => { draft.cards[0].preset = 'pets'; }], ['cards[0].phase', draft => { draft.cards[0].phase = 'spinning'; }], ['cards[0].freshnessHours', draft => { draft.cards[0].freshnessHours = '24'; }],
+    ['cards[0].revision', draft => { draft.cards[0].revision = null; }], ['cards[0].name', draft => { draft.cards[0].name = null; }],
+    ['activities[0].id', draft => { draft.activities[0].id = null; }], ['activities[0].action', draft => { draft.activities[0].action = 'deleted'; }], ['activities[0].status', draft => { draft.activities[0].status = 'pending'; }],
+    ['activities[0].revision', draft => { draft.activities[0].revision = 'two'; }], ['activities[0].eventAt', draft => { draft.activities[0].eventAt = 1; }], ['activities[0].targetId', draft => { draft.activities[0].targetId = 4; }],
+  ];
+  for (const [where, damage] of broken) { const draft = structuredClone(good); damage(draft); assert.throws(() => parseSnapshot(draft), new RegExp(where.replace(/[[\].]/g, '\\$&')), where); }
+  for (const value of [null, 'text', [], 4]) assert.throws(() => parseSnapshot(value));
+
+  const report = operation();
+  const upsert = { id: report.id, householdId: report.householdId, kind: 'card.upsert', payload: { id: card().id, name: 'Plants', kind: 'last_done', preset: 'plants', actionLabel: 'Report watered', freshnessHours: null, expectedRevision: null } };
+  const correct = { id: report.id, householdId: report.householdId, kind: 'correct', payload: { cardId: card().id, targetId: 'record', eventAt: report.payload.eventAt, expectedRevision: null } };
+  for (const valid of [report, upsert, correct, { ...correct, kind: 'resolve' }]) assert.equal(parseOperation(valid), valid);
+  const badOperations: unknown[] = [null, { ...report, id: 1 }, { ...report, kind: 'delete' }, { ...report, payload: null }, { ...report, payload: { ...report.payload, action: 'paused' } },
+    { ...report, payload: { ...report.payload, cardId: 3 } }, { ...report, payload: { ...report.payload, expectedRevision: '1' } }, { ...upsert, payload: { ...upsert.payload, kind: 'timer' } },
+    { ...upsert, payload: { ...upsert.payload, freshnessHours: 'x' } }, { ...correct, payload: { ...correct.payload, targetId: null } }, { ...report, householdId: undefined }];
+  for (const value of badOperations) assert.throws(() => parseOperation(value), /operation/);
+
+  const accepted = { status: 'accepted', operationId: report.id, reason: null, revision: 4 };
+  assert.equal(parseOperationResult(accepted), accepted);
+  for (const value of [null, { ...accepted, status: 'done' }, { ...accepted, operationId: 4 }, { ...accepted, reason: 3 }, { ...accepted, revision: '4' }]) assert.throws(() => parseOperationResult(value));
+  assert.doesNotThrow(() => parseOperationResult({ ...accepted, status: 'rejected', reason: 'Too late.', revision: null }));
+
+  const invitation = { id: 'i', token: 'MAPLE-4821', expiresAt: '2026-11-08T12:00:00Z' };
+  assert.equal(parseInvitation(invitation), invitation);
+  for (const value of [null, { ...invitation, token: '' }, { ...invitation, expiresAt: 5 }]) assert.throws(() => parseInvitation(value));
+  assert.equal(parseId('abc'), 'abc'); assert.throws(() => parseId('')); assert.throws(() => parseId(null));
+  assert.equal(parseOptionalId(null), null); assert.equal(parseOptionalId('abc'), 'abc'); assert.throws(() => parseOptionalId(4));
+  assert.deepEqual(parseIdentity({ userId: 'u', email: 'a@example.test', extra: 1 }), { userId: 'u', email: 'a@example.test' });
+  for (const value of [null, { userId: 'u' }, { userId: 4, email: '' }]) assert.throws(() => parseIdentity(value));
+});

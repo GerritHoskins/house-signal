@@ -231,3 +231,35 @@ test('sync state reads the cursor and pending operations without parsing the sav
     assert.deepEqual(await store.syncState(), { cursor: null, accessRevoked: true, pending: [] });
   } finally { await db.close(); }
 });
+
+test('a damaged saved snapshot is dropped so the next sync fetches a whole copy', async () => {
+  for (const body of ['not json', '{"household":{}}', JSON.stringify({ ...snapshot(3), cards: [{ id: 5 }] })]) {
+    const db = nodeDatabase();
+    try {
+      const store = await LocalStore.open(db, scope);
+      await store.enqueue(operation()); await store.applySnapshot(snapshot(3));
+      await db.run('UPDATE hs_snapshot SET body=? WHERE id=1', [body]);
+      const state = await store.read();
+      assert.equal(state.snapshot, null); assert.equal(state.lastSyncedAt, null);
+      assert.equal(state.outbox.length, 1, 'queued work is kept');
+      assert.equal((await store.syncState()).cursor, null, 'the next sync asks for everything');
+      assert.equal(await store.applySnapshot(snapshot(3)), true);
+      assert.equal((await store.read()).snapshot?.cursor, 3);
+    } finally { await db.close(); }
+  }
+});
+test('an unreadable queued change is set aside as rejected and the rest stay usable', async () => {
+  const second = '40000000-0000-4000-8000-000000000002';
+  for (const damage of ['{"id":1}', 'not json']) {
+    const db = nodeDatabase();
+    try {
+      const store = await LocalStore.open(db, scope);
+      await store.enqueue(operation()); await store.enqueue(operation(second));
+      await db.run('UPDATE hs_outbox SET operation=? WHERE operation_id=?', [damage, ids.operation]);
+      assert.deepEqual((await store.syncState()).pending.map(item => item.id), [second]);
+      assert.deepEqual((await store.read()).outbox.map(entry => entry.operation.id), [second]);
+      const row = await db.getFirst<{ status: string; error: string }>('SELECT status,error FROM hs_outbox WHERE operation_id=?', [ids.operation]);
+      assert.equal(row?.status, 'rejected'); assert.match(row?.error ?? '', /could not be read/);
+    } finally { await db.close(); }
+  }
+});
