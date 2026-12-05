@@ -172,8 +172,7 @@ test('every wipe leaves no household text in the database file or its write-ahea
   const marker = 'MARKER-HOUSEHOLD-7731';
   const marked = { ...snapshot(), household: { ...snapshot().household, name: marker } };
   const wipes: Record<string, (db: ReturnType<typeof nodeDatabase>, store: LocalStore) => Promise<unknown>> = {
-    'sign-out': db => clearAllLocalData(db),
-    'leaving the household': (_db, store) => store.clear(),
+    'sign-out or leaving the household': db => clearAllLocalData(db),
     'ended access': (_db, store) => store.markRevoked(),
     'another account': db => LocalStore.open(db, { userId: ids.other, householdId: ids.household }),
   };

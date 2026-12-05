@@ -235,3 +235,20 @@ test('a snapshot or acknowledgement with a malformed record is refused when it a
     await assert.rejects(createRemote(rpcClient(async () => ok(data))).apply(operation()), /invalid acknowledgement/);
   }
 });
+
+test('an answer that is not a snapshot or an acknowledgement is refused, and service failures keep their kind', async () => {
+  for (const data of [null, 'ok', [], { unchanged: 'true', cursor: 4 }, { unchanged: false, cursor: 4 }]) {
+    const remote = createRemote(rpcClient(async () => ok(data)));
+    await assert.rejects(remote.pull(ids.household, 4), /invalid household snapshot/);
+    await assert.rejects(remote.pullIfChanged(ids.household, 4), /invalid household snapshot/);
+    await assert.rejects(remote.apply(operation()), /invalid acknowledgement\. Your report remains queued\./);
+  }
+  const failing = (error: { message: string; code?: string }, status: number) => createRemote(rpcClient(async () => ({ data: null, error, status })));
+  const kind = (expected: SyncError['kind']) => (error: unknown) => error instanceof SyncError && error.kind === expected;
+  const removed = failing({ message: 'You are no longer a member of this household.', code: '42501' }, 403);
+  for (const call of [() => removed.pull(ids.household, 0), () => removed.pullIfChanged(ids.household, 0), () => removed.apply(operation())]) await assert.rejects(call(), kind('revoked'));
+  const expired = failing({ message: 'JWT expired', code: 'PGRST301' }, 401);
+  await assert.rejects(expired.pullIfChanged(ids.household, 0), kind('unauthorized'));
+  await assert.rejects(expired.apply(operation()), kind('unauthorized'));
+  await assert.rejects(failing({ message: 'boom', code: 'XX000' }, 500).apply(operation()), kind('server'));
+});

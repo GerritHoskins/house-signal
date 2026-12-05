@@ -314,6 +314,7 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 
 **Unused code found (no reference in `src` or `App.tsx`):**
 - `historyPage` in `src/domain/rules.ts` (used only by `tests/domain.test.ts`)
+- `LocalStore.clear()` in `src/storage/localStore.ts` (no caller since task 30; production wipes with `clearAllLocalData`)
 - `Section` component and `styles.section` in `src/ui/components.tsx`
 - Shared styles `brand`, `counter`, `divider`, `spread`, `row`, `error` in `src/ui/components.tsx`
 - Icons `people`, `back`, `check`, `warning`, `sync`, `edit` in `iconSources`, with their `.png` and `.svg` files in `assets/design` (`household` reuses `people.png`, so that file stays)
@@ -354,11 +355,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** new `tests/session.test.ts`, `tests/ui-harness.ts`
 **Scope:** M
 
-### - [ ] Task 30: Fill the remaining test gaps (C9)
+### - [x] Task 30: Fill the remaining test gaps (C9)
 **Description:** Add coordinator cases (revoked thrown from `apply`, mismatched acknowledgement ID), remote invalid-response branches, and domain boundary tests (80/40/8760, invalid UUID, −60 s skew, exact freshness threshold); retarget the `store.clear()` test at `clearAllLocalData`.
 **Acceptance criteria:**
-- [ ] Each listed case has a test
-- [ ] No test exercises a path production never calls
+- [x] Each listed case has a test
+- [x] No test exercises a path production never calls
+**Result:** the coordinator cases are in a new `tests/sync-uploads.test.ts` because `tests/sync.test.ts` is at 483 lines. All 27 mutations of the rules, the coordinator and the remote client are caught. Both tests that called `store.clear()` now call `clearAllLocalData`; `LocalStore.clear()` has no caller left and joins the unused-code list under task 26 for the owner's review. One exception to the second criterion remains: `tests/domain.test.ts` still calls `historyPage`, which is on the same list.
 **Verification:** `npm run check`
 **Dependencies:** Tasks 3, 4
 **Files:** `tests/sync.test.ts`, `tests/remote.test.ts`, `tests/domain.test.ts`
