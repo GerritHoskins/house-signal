@@ -285,12 +285,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/ui/AccessScreens.tsx`, `src/ui/CardEditor.tsx`, `src/ui/Explore.tsx`, `src/ui/components.tsx`
 **Scope:** M
 
-### - [ ] Task 25: Design-token and platform polish pass (U10, U11)
+### - [x] Task 25: Design-token and platform polish pass (U10, U11)
 **Description:** Add spacing, radius and type tokens matching `DESIGN.md`, bring off-spec panels onto them, unify the avatar, add Android ripple and refresh colors, fix the modal status bar, add a copy button for the invitation code, remove the duplicate "Check your email", and group presets apart from custom card types in Explore.
 **Acceptance criteria:**
-- [ ] Panels use shared tokens; no hard-coded color outside the theme
-- [ ] One avatar component; `localSoft` used only for local-only state
-- [ ] Listed platform and copy items are fixed
+- [x] Panels use shared tokens; no hard-coded color outside the theme (a test scans `src/ui` for colors and corner radii outside the tokens; other paddings and gaps still use numbers)
+- [x] One avatar component; `localSoft` used only for local-only state
+- [x] Listed platform and copy items are fixed (test doubles only; the copy button adds `expo-clipboard`, which needs a new native build; nothing tried on a device)
 **Verification:** `npm run check`; visual pass on iOS and Android [device]
 **Dependencies:** Tasks 19–24
 **Files:** `src/ui/components.tsx`, `src/ui/Dashboard.tsx`, `src/ui/HouseholdSettings.tsx`, `src/ui/AccessScreens.tsx`, `src/ui/Explore.tsx`

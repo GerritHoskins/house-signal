@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Body, Button, Caption, ConfirmDialog, Disclosure, Field, Heading, HouseArt, colors, styles } from './components';
+import { Body, Button, Caption, ConfirmDialog, Disclosure, Field, Heading, HouseArt, colors, radius, styles } from './components';
 import { QueueEntry } from './Dashboard';
 import { householdSwitchMessage, localLossMessage, prepareSetup, remoteActionReason, signInCode, type SetupField, type SetupMode, type SetupRequest } from './accessState';
 import type { HouseSignalViewProps } from './types';
@@ -196,7 +196,7 @@ export function SetupScreen(props: HouseSignalViewProps) {
 }
 
 const accessStyles = StyleSheet.create({
-  recovery: { gap: 10, padding: 16, borderRadius: 14, backgroundColor: colors.warningSoft },
+  recovery: { gap: 10, padding: 18, borderRadius: radius.panel, backgroundColor: colors.warningSoft },
   section: { gap: 12, paddingTop: 24, borderTopColor: colors.line, borderTopWidth: 1 },
   retainedEntry: { gap: 8, paddingVertical: 12, borderBottomColor: colors.line, borderBottomWidth: 1 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

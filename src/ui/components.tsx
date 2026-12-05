@@ -6,9 +6,20 @@ export const colors = {
   canvas: '#F5EFE3', paper: '#FFFBF4', ink: '#1E2B24', muted: '#56604F',
   primary: '#2E5B45', primaryPressed: '#204332', primarySoft: '#E2EAD6', line: '#E3D9C6', outline: '#8C8371',
   sunk: '#ECE5D6', local: '#9E4424', localSoft: '#F6E2D6',
-  warning: '#7A4F00', warningSoft: '#FAEDCC', danger: '#8F3426', dangerSoft: '#F8E5DE',
+  warning: '#7A4F00', warningSoft: '#FAEDCC', danger: '#8F3426', dangerSoft: '#F8E5DE', backdrop: '#1E2B2477',
 };
 export const serif = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' });
+/** Layout tokens. Names and values are the ones in DESIGN.md. */
+export const space = { small: 8, stack: 12, section: 16, page: 20, dialog: 24, pageBottom: 32 };
+export const radius = { tag: 8, symbol: 10, field: 12, control: 14, panel: 16, modal: 20 };
+export const type = {
+  title: { fontFamily: serif, fontSize: 32, lineHeight: 39, fontWeight: '400', letterSpacing: -.5 },
+  heading: { fontFamily: serif, fontSize: 22, lineHeight: 29, fontWeight: '400' },
+  cardTitle: { fontFamily: serif, fontSize: 20, lineHeight: 26, fontWeight: '400' },
+  body: { fontSize: 16, lineHeight: 24 }, label: { fontSize: 16, lineHeight: 23, fontWeight: '600' }, caption: { fontSize: 14, lineHeight: 21 },
+} as const;
+/** Android touch feedback for every Pressable; a filled control uses `filledRipple`. */
+export const ripple = { color: colors.primarySoft }, filledRipple = { color: colors.primaryPressed };
 const iconSources: Record<string, ImageSourcePropType> = {
   home: require('../../assets/design/home.png'), explore: require('../../assets/design/explore.png'),
   household: require('../../assets/design/people.png'), people: require('../../assets/design/people.png'),
@@ -25,7 +36,7 @@ export function Icon({ name, size = 22, color = colors.primary }: { name: string
   return <Image accessible={false} importantForAccessibility="no" source={iconSources[name] ?? iconSources.plus} style={{ width: size, height: size, tintColor: color }} />;
 }
 export function CardSymbol({ preset = 'custom', kind = 'event', size = 40 }: { preset?: Preset; kind?: CardKind; size?: number }) {
-  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: radius.symbol, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
     <Image source={cardSources[preset === 'custom' ? kind : preset] ?? cardSources.event} style={{ width: size * .86, height: size * .86 }} />
   </View>;
 }
@@ -33,7 +44,7 @@ export function HouseArt() { return <Image accessible={false} importantForAccess
 export function Button({ title, onPress, disabled = false, selected, tone = 'primary', accessibilityLabel }: {
   title: string; onPress(): void; disabled?: boolean; selected?: boolean; tone?: 'primary' | 'secondary' | 'danger' | 'quiet'; accessibilityLabel?: string;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress} android_ripple={tone === 'primary' ? filledRipple : ripple}
     style={({ pressed }) => [styles.button, styles[tone], disabled && styles.disabled, pressed && !disabled && (tone === 'primary' ? styles.pressedPrimary : styles.pressed)]}>
     <Text style={[styles.buttonText, tone === 'primary' && styles.primaryText, tone === 'danger' && styles.dangerText, disabled && styles.disabledText]}>{title}{selected ? ' · Selected' : ''}</Text>
   </Pressable>;
@@ -58,6 +69,12 @@ export function Field({ label, hint, error, inputRef, initialValue, ...props }: 
       {...props} defaultValue={defaultValue} style={[styles.input, props.multiline && styles.multiline, error ? styles.invalidInput : null, props.style]} />
     {hint ? <Text accessible={false} importantForAccessibility="no" style={styles.caption}>{hint}</Text> : null}
     <ErrorText message={error} />
+  </View>;
+}
+/** A member's initial: filled for the owner, outlined for the other adult. Decorative; the name is given beside it. */
+export function Avatar({ name, owner, size = 40 }: { name: string; owner: boolean; size?: number }) {
+  return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }, !owner && styles.avatarOutlined]}>
+    <Text allowFontScaling={false} style={[styles.avatarInitial, { fontSize: size * .4 }, !owner && styles.avatarInitialOutlined]}>{name.trim().slice(0, 1).toLocaleUpperCase()}</Text>
   </View>;
 }
 export function Tag({ text, warning = false }: { text: string; warning?: boolean }) { return <View style={[styles.tag, warning && styles.warningTag]}><Text style={[styles.tagText, warning && styles.warningText]}>{text}</Text></View>; }
@@ -95,7 +112,7 @@ export function MessageBanner({ error, notice, onDismiss }: { error?: string | n
 export function Caption({ children }: React.PropsWithChildren) { return <Text style={styles.caption}>{children}</Text>; }
 export function Disclosure({ title, initiallyOpen = false, children }: React.PropsWithChildren<{ title: string; initiallyOpen?: boolean }>) {
   const [open, setOpen] = useState(initiallyOpen);
-  return <View style={{ gap: open ? 10 : 0 }}><Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}
+  return <View style={{ gap: open ? 10 : 0 }}><Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} android_ripple={ripple}
     style={({ pressed }) => [{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 }, pressed && styles.pressed]}>
     <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}><Icon name="arrow" size={16} /></View><Text style={[styles.label, { color: colors.primary, flex: 1 }]}>{title}</Text>
     </Pressable>{open ? <View style={styles.stack}>{children}</View> : null}</View>;
@@ -117,7 +134,7 @@ export function ConfirmDialog({ visible, title, message, confirmLabel, cancelLab
     finally { if (!succeeded && current === generation.current) { inFlight.current = false; setSubmitting(false); } }
   };
   const close = () => { if (!inFlight.current && !busy) onCancel(); };
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={close}
+  return <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={close}
     onShow={() => { const handle = findNodeHandle(heading.current); if (handle) AccessibilityInfo.setAccessibilityFocus(handle); }}>
     <View style={styles.modalBackdrop}><View accessibilityViewIsModal onAccessibilityEscape={close} style={styles.modal}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.stack}>
       <Text ref={heading} accessibilityRole="header" style={styles.heading}>{title}</Text><Body>{message}</Body>
@@ -163,28 +180,30 @@ export function ChangeFeedback({ localKey, sharedKey, children }: React.PropsWit
     animation.start(); return () => { animation.stop(); opacity.setValue(0); };
   }, [localKey, sharedKey, reduced, opacity]);
   return <View><Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-    style={[StyleSheet.absoluteFill, { backgroundColor: accepted ? colors.primarySoft : colors.localSoft, opacity, borderRadius: 12 }]} />{children}</View>;
+    style={[StyleSheet.absoluteFill, { backgroundColor: accepted ? colors.primarySoft : colors.localSoft, opacity, borderRadius: radius.field }]} />{children}</View>;
 }
 export const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.canvas }, content: { padding: 20, paddingBottom: 32, gap: 20, width: '100%', maxWidth: 680, alignSelf: 'center', flexGrow: 1 },
-  header: { gap: 8 }, brand: { fontSize: 18, fontWeight: '600', color: colors.primary },
-  title: { fontFamily: serif, fontSize: 32, lineHeight: 39, fontWeight: '400', color: colors.ink, letterSpacing: -.5 },
-  heading: { fontFamily: serif, fontSize: 22, fontWeight: '400', lineHeight: 29, color: colors.ink }, body: { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 },
-  caption: { color: colors.muted, fontSize: 14, lineHeight: 21, flexShrink: 1 }, label: { color: colors.ink, fontSize: 16, fontWeight: '600', lineHeight: 23, flexShrink: 1 },
-  panel: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 18, gap: 14 }, section: { gap: 12, paddingVertical: 16, borderBottomColor: colors.line, borderBottomWidth: 1 },
-  field: { gap: 7 }, input: { borderColor: colors.outline, borderWidth: 1, borderRadius: 12, minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, color: colors.ink, backgroundColor: colors.paper, fontSize: 16 },
+  page: { flex: 1, backgroundColor: colors.canvas }, content: { padding: space.page, paddingBottom: space.pageBottom, gap: space.page, width: '100%', maxWidth: 680, alignSelf: 'center', flexGrow: 1 },
+  header: { gap: space.small }, brand: { fontSize: 18, fontWeight: '600', color: colors.primary },
+  title: { ...type.title, color: colors.ink },
+  heading: { ...type.heading, color: colors.ink }, body: { ...type.body, color: colors.ink, flexShrink: 1 },
+  caption: { ...type.caption, color: colors.muted, flexShrink: 1 }, label: { ...type.label, color: colors.ink, flexShrink: 1 },
+  panel: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: radius.panel, padding: 18, gap: 14 }, section: { gap: space.stack, paddingVertical: space.section, borderBottomColor: colors.line, borderBottomWidth: 1 },
+  field: { gap: 7 }, input: { borderColor: colors.outline, borderWidth: 1, borderRadius: radius.field, minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, color: colors.ink, backgroundColor: colors.paper, fontSize: 16 },
   invalidInput: { borderColor: colors.danger, borderWidth: 2 }, multiline: { minHeight: 90, textAlignVertical: 'top' },
-  button: { minHeight: 48, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, flexShrink: 1 },
-  buttonText: { color: colors.primary, textAlign: 'center', fontSize: 16, fontWeight: '600', lineHeight: 23 }, primary: { backgroundColor: colors.primary, borderColor: colors.primary }, primaryText: { color: colors.paper },
+  button: { minHeight: 48, borderRadius: radius.control, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, flexShrink: 1 },
+  buttonText: { ...type.label, color: colors.primary, textAlign: 'center' }, primary: { backgroundColor: colors.primary, borderColor: colors.primary }, primaryText: { color: colors.paper },
   secondary: { backgroundColor: colors.paper, borderColor: colors.primary }, quiet: { backgroundColor: 'transparent', borderColor: colors.outline }, danger: { backgroundColor: colors.paper, borderColor: colors.danger }, dangerText: { color: colors.danger },
   disabled: { backgroundColor: colors.sunk, borderColor: colors.sunk }, disabledText: { color: colors.muted }, pressed: { backgroundColor: colors.primarySoft }, pressedPrimary: { backgroundColor: colors.primaryPressed },
-  row: { flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }, spread: { flexDirection: 'row', gap: 12, justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' }, stack: { gap: 12 }, divider: { height: 1, backgroundColor: colors.line, marginVertical: 2 },
-  tag: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.primarySoft, borderRadius: 8, maxWidth: '100%' }, tagText: { fontSize: 14, lineHeight: 21, fontWeight: '500', color: colors.primary }, warningTag: { backgroundColor: colors.warningSoft }, warningText: { color: colors.warning },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }, spread: { flexDirection: 'row', gap: 12, justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' }, stack: { gap: space.stack }, divider: { height: 1, backgroundColor: colors.line, marginVertical: 2 },
+  tag: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.primarySoft, borderRadius: radius.tag, maxWidth: '100%' }, tagText: { ...type.caption, fontWeight: '500', color: colors.primary }, warningTag: { backgroundColor: colors.warningSoft }, warningText: { color: colors.warning },
   bannerLayer: { position: 'absolute', pointerEvents: 'box-none', left: 0, right: 0, bottom: 0, padding: 12, alignItems: 'center' },
   banner: { width: '100%', maxWidth: 656, borderColor: colors.primary, elevation: 6, shadowColor: colors.ink, shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
   bannerError: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
   error: { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft }, errorText: { color: colors.danger, fontSize: 16, lineHeight: 24 }, notice: { backgroundColor: colors.primarySoft },
-  tabs: { flexDirection: 'row', gap: 8, padding: 8, backgroundColor: colors.paper, borderTopColor: colors.line, borderTopWidth: 1 }, tab: { flex: 1, minHeight: 56, justifyContent: 'center', alignItems: 'center', gap: 5, padding: 8, borderRadius: 14 },
+  tabs: { flexDirection: 'row', gap: 8, padding: 8, backgroundColor: colors.paper, borderTopColor: colors.line, borderTopWidth: 1 }, tab: { flex: 1, minHeight: 56, justifyContent: 'center', alignItems: 'center', gap: 5, padding: 8, borderRadius: radius.control },
   tabSelected: { backgroundColor: colors.primarySoft }, tabText: { color: colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '400', textAlign: 'center' }, tabTextSelected: { color: colors.primary, fontWeight: '600' }, counter: { color: colors.primary, fontSize: 30, fontWeight: '600' }, code: { color: colors.ink, fontSize: 17, lineHeight: 26, fontWeight: '600' },
-  modalBackdrop: { flex: 1, backgroundColor: '#1E2B2477', justifyContent: 'center', alignItems: 'center', padding: 24 }, modal: { backgroundColor: colors.paper, borderRadius: 20, padding: 24, width: '100%', maxWidth: 460, maxHeight: '90%' },
+  avatar: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary }, avatarOutlined: { backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.primary },
+  avatarInitial: { color: colors.paper, fontWeight: '700' }, avatarInitialOutlined: { color: colors.primary },
+  modalBackdrop: { flex: 1, backgroundColor: colors.backdrop, justifyContent: 'center', alignItems: 'center', padding: space.dialog }, modal: { backgroundColor: colors.paper, borderRadius: radius.modal, padding: space.dialog, width: '100%', maxWidth: 460, maxHeight: '90%' },
 });

@@ -277,7 +277,7 @@ export default function App() {
       if (!supabase) throw new Error(configurationError!);
       const { error: failure } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
       if (failure) throw authError(failure);
-      setNotice('Check your email for the sign-in code. A fresh code also recovers access to an existing account.');
+      setNotice('Sign-in code sent. A fresh code also recovers access to an existing account.');
     })(),
     onVerifyCode: (email, code) => run(async () => {
       if (!supabase) throw new Error(configurationError!);

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import type { Card } from '../domain/types';
-import { Body, Button, Caption, CardSymbol, ErrorText, Field, ScreenTitle, colors, styles } from './components';
+import { Body, Button, Caption, CardSymbol, ErrorText, Field, ScreenTitle, colors, radius, styles } from './components';
 import { saveReviewedDraft, templateForDraft, validateEditor, type EditorDraftState, type EditorField } from './editorState';
 import type { CardDraft } from './types';
 
@@ -136,10 +136,10 @@ function ReviewValue({ label, value }: { label: string; value: string }) {
 }
 
 const editor = StyleSheet.create({
-  art: { minHeight: 180, backgroundColor: colors.primarySoft, borderRadius: 16, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  example: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
+  art: { minHeight: 180, backgroundColor: colors.primarySoft, borderRadius: radius.panel, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  example: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: radius.panel, padding: 18, gap: 10 },
   sequence: { gap: 10 },
   review: { gap: 18 },
   reviewRow: { gap: 5, minWidth: 0 },
-  note: { backgroundColor: colors.primarySoft, borderRadius: 12, padding: 14, gap: 8 },
+  note: { backgroundColor: colors.primarySoft, borderRadius: radius.panel, padding: 18, gap: 8 },
 });

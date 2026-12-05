@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Activity, Card } from '../domain/types';
-import { Body, Button, Caption, CardSymbol, ConfirmDialog, Disclosure, Heading, ScreenTitle, Tag, colors, styles } from './components';
+import { Body, Button, Caption, CardSymbol, ConfirmDialog, Disclosure, Heading, ScreenTitle, Tag, colors, radius, styles } from './components';
 import { actionText, cardEntries, clockDisagrees, dateTime, historyRelationship, originalCardName, reportedCardName, reportState, reportWording } from './format';
 import { QueueEntry } from './Dashboard';
 import type { HouseSignalViewProps } from './types';
@@ -97,7 +97,7 @@ const historyStyles = StyleSheet.create({
   titleRow: { flexDirection: 'row', gap: 12, alignItems: 'center' }, flexText: { flex: 1, minWidth: 0 },
   snapshot: { gap: 8 }, report: { fontSize: 16, lineHeight: 24, fontWeight: '600', color: colors.ink },
   steps: { flexDirection: 'row', gap: 8, marginTop: 8 }, stepsStacked: { flexDirection: 'column' },
-  step: { flex: 1, minWidth: 0, borderRadius: 12, padding: 10, backgroundColor: colors.paper },
+  step: { flex: 1, minWidth: 0, borderRadius: radius.field, padding: 10, backgroundColor: colors.paper },
   currentStep: { backgroundColor: colors.primarySoft }, currentStepText: { color: colors.primary, fontWeight: '600' },
   sectionHeading: { gap: 6, marginTop: 8 }, history: { gap: 0 },
   entry: { gap: 8, borderTopWidth: 1, borderTopColor: colors.line, paddingVertical: 20 },

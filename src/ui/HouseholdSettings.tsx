@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
-import { Body, Button, Caption, ConfirmDialog, Disclosure, ErrorText, Heading, ScreenTitle, colors, styles } from './components';
+import { AccessibilityInfo, Share, StyleSheet, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Avatar, Body, Button, Caption, ConfirmDialog, Disclosure, ErrorText, Heading, ScreenTitle, colors, styles } from './components';
 import { dateTime } from './format';
 import { localLossMessage, remoteActionReason } from './accessState';
 import type { HouseSignalViewProps } from './types';
@@ -10,6 +11,7 @@ interface Confirmation { title: string; message: string; confirmLabel: string; a
 export function HouseholdSettings(props: HouseSignalViewProps & { focusKey?: string | null }) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [sharingError, setSharingError] = useState<string | null>(null);
+  const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const snapshot = props.local.snapshot;
   if (!snapshot) return null;
   const owner = snapshot.household.ownerId === props.session?.userId;
@@ -24,6 +26,13 @@ export function HouseholdSettings(props: HouseSignalViewProps & { focusKey?: str
       await Share.share({ message: 'Join our private HouseSignal household with this invitation code:\n\n' + invitation.token + '\n\nIt expires ' + dateTime(invitation.expiresAt) + ' and can be used once.' });
     } catch { setSharingError('Could not open sharing. You can select and copy the invitation code instead.'); }
   };
+  const copyInvitation = async () => {
+    const token = props.invitation?.token;
+    if (!token) return;
+    setSharingError(null);
+    try { await Clipboard.setStringAsync(token); setCopiedToken(token); AccessibilityInfo.announceForAccessibility('Invitation code copied.'); }
+    catch { setCopiedToken(null); setSharingError('Could not copy the code. You can select it above instead.'); }
+  };
   return <>
     <View style={styles.header}>
       <ScreenTitle focusKey={props.focusKey}>Your household</ScreenTitle>
@@ -31,9 +40,7 @@ export function HouseholdSettings(props: HouseSignalViewProps & { focusKey?: str
     </View>
     <View style={settingsStyles.people}>
       {snapshot.members.map(member => <View key={member.id} style={settingsStyles.person}>
-        <View style={[settingsStyles.avatar, member.role !== 'owner' && settingsStyles.memberAvatar]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Text style={[settingsStyles.initial, member.role !== 'owner' && settingsStyles.memberInitial]}>{member.displayName.slice(0, 1).toLocaleUpperCase()}</Text>
-        </View>
+        <Avatar name={member.displayName} owner={member.role === 'owner'} />
         <View style={settingsStyles.personName}><Text style={styles.label}>{member.displayName}{member.id === props.session?.userId ? ' · you' : ''}</Text><Caption>{member.role === 'owner' ? 'Household owner' : 'Household member'}</Caption></View>
         {owner && member.id !== props.session?.userId ? <View style={settingsStyles.remove}><Button title="Remove…" tone="quiet" disabled={remoteDisabled} accessibilityLabel={'Remove ' + member.displayName}
           onPress={() => confirm('Remove ' + member.displayName + '?', 'New shared access and uploads will be blocked. Their earlier reports stay in the household. A phone that stays offline can retain its old local copy until it reconnects.', 'Remove member', () => props.onRemoveMember(member.id))} /></View> : null}
@@ -45,10 +52,12 @@ export function HouseholdSettings(props: HouseSignalViewProps & { focusKey?: str
       {owner ? <>
         <Button title="Create invitation" tone="quiet" disabled={remoteDisabled || snapshot.members.length >= 2} onPress={() => { void props.onInvite().catch(() => undefined); }} />
         <Caption>{snapshot.members.length >= 2 ? 'Your household is full. It supports two adults.' : remoteReason ?? 'An invitation can be used once and expires after 24 hours.'}</Caption>
-        {props.invitation ? <View style={settingsStyles.invitation}>
+        {props.invitation ? <View style={styles.panel}>
           <Text style={styles.label}>Existing invitation</Text><Text selectable style={styles.code}>{props.invitation.token}</Text>
           <Caption>Single use · expires {dateTime(props.invitation.expiresAt)}</Caption>
           <Button title="Share existing invitation" tone="secondary" disabled={props.busy} onPress={() => { void shareInvitation(); }} />
+          <Button title="Copy invitation code" tone="quiet" onPress={() => { void copyInvitation(); }} />
+          {copiedToken === props.invitation.token ? <Caption>Invitation code copied.</Caption> : null}
           <Caption>You can share or copy this code while offline.</Caption>
           <ErrorText message={sharingError} />
         </View> : null}
@@ -92,11 +101,6 @@ const settingsStyles = StyleSheet.create({
   people: { gap: 0 },
   person: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: colors.line },
   personName: { flexBasis: 150, flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
-  avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
-  memberAvatar: { backgroundColor: colors.paper, borderWidth: 1.5, borderColor: colors.primary },
-  initial: { color: colors.paper, fontSize: 16, fontWeight: '700' },
-  memberInitial: { color: colors.primary },
   remove: { flexShrink: 1 },
   section: { gap: 12, paddingTop: 24, borderTopColor: colors.line, borderTopWidth: 1 },
-  invitation: { gap: 12, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, padding: 16, borderRadius: 14 },
 });

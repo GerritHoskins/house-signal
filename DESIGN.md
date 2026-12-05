@@ -159,7 +159,7 @@ Headings use Georgia on iOS and the platform `serif` family on Android. Body, la
 
 The hierarchy is title (32/39), section heading (22/29), Home card title (20/26), body (16/24), label and action (16/23), and caption (14/21), expressed as baseline size/line-height in native logical units. The serif weights remain regular; action and report labels use semibold emphasis. Explore template headings use a slightly tighter 22/28 rhythm.
 
-**The Full Text Rule.** Let names, labels, errors, and actions wrap. Preserve font scaling and adapt layout instead of shrinking critical text or truncating it. Decorative avatar initials are the sole Home exception because the full member names remain in the accessibility label.
+**The Full Text Rule.** Let names, labels, errors, and actions wrap. Preserve font scaling and adapt layout instead of shrinking critical text or truncating it. Decorative avatar initials on Home and Household are the sole exception because the full member names remain beside them or in the accessibility label.
 
 ## Layout
 
@@ -167,7 +167,7 @@ Content is centered with a maximum width of 680 logical units, page padding of 2
 
 Home, Explore, and Household use a bottom tab bar at compact widths. A 124-unit left rail appears only when the window is at least 700 units wide and `width / fontScale` is at least 480. When that rail condition is false and `width / fontScale` is below 240, the bottom navigation stacks three full-width rows, each with its icon beside its label. This preserves whole navigation words on narrow windows with enlarged text. The stacked container uses a 4-unit gap and padding; each row has at least 48-unit height, 16-unit horizontal padding, and a 12-unit icon-to-label gap. Each journey retains its local state while switching tabs.
 
-Explore normally uses two wrapping columns, with its final template full width. It becomes one column below 360 units or above a 1.2 font scale. Laundry sequence labels stack above a 1.1 font scale. Native safe areas, scroll containers, keyboard avoidance, and wrapping protect the available space; a large-font or keyboard layout must be checked on the actual platform.
+Explore lists ready-made cards and the two custom cards under separate headings. Each group uses two wrapping columns, and a group with an odd count gives its last template the full width. It becomes one column below 360 units or above a 1.2 font scale. Laundry sequence labels stack above a 1.1 font scale. Native safe areas, scroll containers, keyboard avoidance, and wrapping protect the available space; a large-font or keyboard layout must be checked on the actual platform.
 
 ## Elevation & Depth
 
