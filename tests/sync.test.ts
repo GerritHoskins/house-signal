@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LocalStore, type SqlDatabase, type SqlValue } from '../src/storage/localStore';
+import { clearAllLocalData, LocalStore, type SqlDatabase, type SqlValue } from '../src/storage/localStore';
 import { SyncCoordinator, SyncError, type SyncRemote, type SyncStatus } from '../src/sync/coordinator';
 import type { OperationResult } from '../src/domain/types';
 import { activity, ids, nodeDatabase, operation, snapshot } from './storage-helper';
@@ -156,7 +156,7 @@ test('sign-out while a pull is in flight cannot restore cleared history or uploa
     const flight = sync.sync();
     await started;
     sync.stop();
-    await store.clear();
+    await clearAllLocalData(db);
     release();
     await flight;
     const reopened = await LocalStore.open(db, scope);

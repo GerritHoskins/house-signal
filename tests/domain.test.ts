@@ -120,3 +120,30 @@ test('snapshots, operations and acknowledgements are checked field by field', as
   assert.deepEqual(parseIdentity({ userId: 'u', email: 'a@example.test', extra: 1 }), { userId: 'u', email: 'a@example.test' });
   for (const value of [null, { userId: 'u' }, { userId: 4, email: '' }]) assert.throws(() => parseIdentity(value));
 });
+
+test('card limits accept the last allowed value and refuse the next', () => {
+  const named = (name: string) => validateCardConfig({ ...card(), name });
+  assert.equal(named('n'.repeat(80)).name.length, 80);
+  assert.equal(named(` ${'n'.repeat(80)} `).name.length, 80, 'surrounding spaces do not count');
+  assert.throws(() => named('n'.repeat(81)), /between 1 and 80/);
+  const labelled = (actionLabel: string) => validateCardConfig({ ...card(), actionLabel });
+  assert.equal(labelled('a'.repeat(40)).actionLabel.length, 40);
+  assert.throws(() => labelled('a'.repeat(41)), /between 1 and 40/);
+  for (const hours of [1, 8760]) assert.equal(validateCardConfig({ ...card(), freshnessHours: hours }).freshnessHours, hours);
+  assert.throws(() => validateCardConfig({ ...card(), freshnessHours: 8761 }), /1 to 8760/);
+  for (const id of ['', 'card-1', '30000000-0000-0000-8000-000000000001', '30000000-0000-4000-7000-000000000001', `${ids.card}0`, ` ${ids.card}`]) {
+    assert.throws(() => validateCardConfig({ ...card(), id }), /valid identifier/, `identifier "${id}"`);
+  }
+  const capitals = 'ABCDEF00-0000-4000-A000-000000000001';
+  assert.equal(validateCardConfig({ ...card(), id: capitals }).id, capitals, 'capital letters are accepted');
+});
+
+test('freshness turns at exactly the interval, and tolerates a clock up to a minute behind', () => {
+  const reported = Date.parse(activity().eventAt), day = 24 * 3_600_000;
+  const at = (nowMs: number) => freshness(card(), [activity()], nowMs);
+  assert.equal(at(reported + day - 1).state, 'recent');
+  assert.deepEqual([at(reported + day).state, at(reported + day).ageMs], ['outdated', day]);
+  assert.deepEqual([at(reported - 60_000).state, at(reported - 60_000).ageMs], ['recent', 0], 'a report up to a minute ahead counts as just made');
+  assert.deepEqual([at(reported - 60_001).state, at(reported - 60_001).ageMs], ['clock-skew', null]);
+  assert.equal(freshness(card(), [activity({ eventAt: 'yesterday' })], reported).state, 'clock-skew');
+});
