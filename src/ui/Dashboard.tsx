@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Activity, Card, OutboxEntry } from '../domain/types';
-import { Body, Button, Caption, CardSymbol, ChangeFeedback, Disclosure, Heading, HouseArt, Icon, ScreenTitle, colors, serif, styles } from './components';
+import { Avatar, Body, Button, Caption, CardSymbol, ChangeFeedback, Disclosure, Heading, HouseArt, Icon, ScreenTitle, colors, radius, ripple, styles, type } from './components';
 import { actionText, activitiesByCard, cardEntries, clockDisagrees, dateTime, elapsed, nextReport, originalCardName, queuePresentation, reportBlock, reportedCardName, reportState, reportWording } from './format';
 import type { HouseSignalViewProps } from './types';
 
@@ -83,15 +83,13 @@ function DashboardView(props: DashboardProps) {
     <View style={localStyles.headingRow}>
       <ScreenTitle focusKey={props.focusKey} style={localStyles.flexText}>{snapshot.household.name}</ScreenTitle>
       <View style={localStyles.avatars} accessible accessibilityLabel={snapshot.members.map(member => member.displayName).join(' and ')}>
-        {snapshot.members.map((member, index) => <View key={member.id} style={[localStyles.avatar, index > 0 && localStyles.secondAvatar]}>
-          <Text style={localStyles.initial} allowFontScaling={false}>{member.displayName.trim().slice(0, 1).toLocaleUpperCase()}</Text>
-        </View>)}
+        {snapshot.members.map((member, index) => <View key={member.id} style={index > 0 && localStyles.overlap}><Avatar name={member.displayName} owner={member.role === 'owner'} size={28} /></View>)}
       </View>
     </View>
     <View style={localStyles.syncLine}>
       <View style={localStyles.syncCopy}><Caption>{copyLabel}{props.local.lastSyncedAt ? ` · ${dateTime(props.local.lastSyncedAt)}` : ' · not synced yet'}</Caption></View>
       <Pressable accessibilityRole="button" accessibilityLabel={props.syncing ? 'Syncing household' : 'Sync household'} accessibilityState={{ disabled: !canSync }}
-        disabled={!canSync} onPress={() => { void props.onSync().catch(() => undefined); }} style={({ pressed }) => [localStyles.syncButton, pressed && canSync && styles.pressed]}>
+        disabled={!canSync} onPress={() => { void props.onSync().catch(() => undefined); }} android_ripple={ripple} style={({ pressed }) => [localStyles.syncButton, pressed && canSync && styles.pressed]}>
         <Text style={[localStyles.link, !canSync && localStyles.mutedLink]}>{props.syncing ? 'Syncing…' : 'Sync'}</Text>
       </Pressable>
     </View>
@@ -127,7 +125,7 @@ function DashboardView(props: DashboardProps) {
           {state.conflicts.length ? <Text style={[styles.caption, localStyles.warningText]}>{state.conflicts.length === 1 ? 'An attempted report was not applied.' : `${state.conflicts.length} attempted reports were not applied.`} Review card history.</Text> : null}
           <View style={localStyles.actions}>
             <View style={localStyles.reportAction}><Button title={next.label} tone="quiet" disabled={props.busy || blocked !== null} accessibilityLabel={`${next.label} for ${card.name}`} onPress={() => { void props.onReport(card, next.action).catch(() => undefined); }} /></View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`View ${card.name} history`} onPress={() => props.onOpenCard(card)} style={({ pressed }) => [localStyles.historyButton, pressed && styles.pressed]}><Icon name="history" size={22} color={colors.primary} /><Text style={localStyles.historyLabel}>History</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`View ${card.name} history`} onPress={() => props.onOpenCard(card)} android_ripple={ripple} style={({ pressed }) => [localStyles.historyButton, pressed && styles.pressed]}><Icon name="history" size={22} color={colors.primary} /><Text style={localStyles.historyLabel}>History</Text></Pressable>
           </View>
           {blocked ? <Caption>{blocked}</Caption> : null}
         </View></ChangeFeedback>;
@@ -143,7 +141,7 @@ function DashboardView(props: DashboardProps) {
         </View>;
       })}
     </View>
-    {snapshot.cards.length || newCards.length ? <Pressable accessibilityRole="button" accessibilityLabel="Add another card. Explore what you can record." onPress={props.onCreateCard} style={({ pressed }) => [localStyles.explore, pressed && styles.pressed]}>
+    {snapshot.cards.length || newCards.length ? <Pressable accessibilityRole="button" accessibilityLabel="Add another card. Explore what you can record." onPress={props.onCreateCard} android_ripple={ripple} style={({ pressed }) => [localStyles.explore, pressed && styles.pressed]}>
       <Icon name="plus" color={colors.primary} size={24} /><View style={localStyles.flexText}><Text style={styles.label}>Add another card</Text><Caption>Explore what you can record.</Caption></View>
     </Pressable> : null}
   </>;
@@ -152,23 +150,22 @@ function DashboardView(props: DashboardProps) {
 const localStyles = StyleSheet.create({
   headingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, flexText: { flex: 1, minWidth: 0 },
   avatars: { flexDirection: 'row', alignItems: 'center' },
-  avatar: { height: 28, width: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },
-  secondAvatar: { marginLeft: -4, backgroundColor: colors.localSoft }, initial: { fontSize: 12, fontWeight: '600', color: colors.primary },
+  overlap: { marginLeft: -4 },
   syncLine: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 48, marginTop: -8 }, syncCopy: { flex: 1, minWidth: 0 },
   syncButton: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
   link: { fontSize: 14, color: colors.primary, textDecorationLine: 'underline' }, mutedLink: { color: colors.muted, textDecorationLine: 'none' },
   list: { gap: 0 }, card: { paddingVertical: 16, gap: 8 }, separated: { borderTopWidth: 1, borderTopColor: colors.line },
   cardHeading: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  cardName: { flex: 1, minWidth: 0, color: colors.ink, fontFamily: serif, fontSize: 20, lineHeight: 26, fontWeight: '400' },
+  cardName: { ...type.cardTitle, flex: 1, minWidth: 0, color: colors.ink },
   reportCopy: { gap: 3 }, report: { color: colors.ink, fontSize: 16, lineHeight: 23, fontWeight: '600' },
   oldReport: { fontSize: 14, lineHeight: 21, color: colors.warning, marginTop: 3 },
   // The history control drops below the report button when both do not fit on one line.
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }, reportAction: { flexGrow: 1, flexBasis: 160, minWidth: 0 },
-  historyButton: { minHeight: 48, minWidth: 48, borderRadius: 12, flexDirection: 'row', gap: 6, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  historyButton: { minHeight: 48, minWidth: 48, borderRadius: radius.field, flexDirection: 'row', gap: 6, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   historyLabel: { color: colors.primary, fontSize: 14, lineHeight: 21, fontWeight: '600' },
   queue: { gap: 5, marginTop: 4, paddingTop: 8 }, queueDetailed: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
   pendingText: { color: colors.local }, rejectedText: { color: colors.danger }, warningText: { color: colors.warning },
   empty: { gap: 16, paddingVertical: 24 },
-  explore: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.paper, borderRadius: 16, padding: 16, minHeight: 80 },
+  explore: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.paper, borderRadius: radius.panel, padding: 18, minHeight: 80 },
   resume: { gap: 6 },
 });

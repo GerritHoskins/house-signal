@@ -8,7 +8,7 @@ import { CardHistory } from './CardHistory';
 import { Dashboard } from './Dashboard';
 import { Explore } from './Explore';
 import { HouseholdSettings } from './HouseholdSettings';
-import { Body, Button, Caption, ConfirmDialog, Heading, HouseArt, Icon, MessageBanner, MotionView, Panel, colors, styles } from './components';
+import { Body, Button, Caption, ConfirmDialog, Heading, HouseArt, Icon, MessageBanner, MotionView, Panel, colors, ripple, styles } from './components';
 import { editorDirty, makeEditorDraft, previousEditorStep, type EditorDraftState } from './editorState';
 import { initialNavigation, navigationReducer, tabLayout, type MainTab } from './navigation';
 import type { HouseSignalViewProps } from './types';
@@ -125,7 +125,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
   const tabItems: { id: MainTab; label: string }[] = [{ id: 'home', label: 'Home' }, { id: 'explore', label: 'Explore' }, { id: 'household', label: 'Household' }];
   const navigation = <View style={[styles.tabs, expanded && shell.rail, expanded && { width: tabs.railWidth }, stackedNavigation && shell.stackedTabs]} accessibilityRole="tablist">
     {tabItems.map(tab => <Pressable key={tab.id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: nav.tab === tab.id }}
-      onPress={() => { Keyboard.dismiss(); dispatch({ type: 'tab', tab: tab.id }); }} style={({ pressed }) => [styles.tab, tabs.kind === 'row' && shell.rowTab, expanded && shell.railTab, stackedNavigation && shell.stackedTab, nav.tab === tab.id && styles.tabSelected, pressed && styles.pressed]}>
+      onPress={() => { Keyboard.dismiss(); dispatch({ type: 'tab', tab: tab.id }); }} android_ripple={ripple} style={({ pressed }) => [styles.tab, tabs.kind === 'row' && shell.rowTab, expanded && shell.railTab, stackedNavigation && shell.stackedTab, nav.tab === tab.id && styles.tabSelected, pressed && styles.pressed]}>
       <Icon name={tab.id} color={nav.tab === tab.id ? colors.primary : colors.muted} /><Text style={[styles.tabText, nav.tab === tab.id && styles.tabTextSelected]}>{tab.label}</Text>
     </Pressable>)}
   </View>;
@@ -136,7 +136,7 @@ function ScopedHouseSignalView(props: HouseSignalViewProps) {
     onSaved: () => dispatch({ type: kind === 'create' ? 'saved-create' : 'saved-edit', cardId: draft.id! }),
     onBack: () => backEditor(kind), onCancel: () => cancelEditor(kind),
   });
-  const refresh = <RefreshControl refreshing={pullRefreshing} tintColor={colors.primary} enabled={refreshEnabled} onRefresh={pullToRefresh} />;
+  const refresh = <RefreshControl refreshing={pullRefreshing} tintColor={colors.primary} colors={[colors.primary]} progressBackgroundColor={colors.paper} enabled={refreshEnabled} onRefresh={pullToRefresh} />;
 
   return <SafeAreaView style={styles.page} edges={['top', 'bottom', 'left', 'right']}>
     <View ref={keyboardContainer} style={shell.fill} onAccessibilityEscape={shared ? () => { goBack(); } : undefined} onLayout={() => {

@@ -39,6 +39,9 @@ export class UiHarness {
   announcements: string[] = [];
   /** Set to make the system share sheet fail to open. */
   shareFails = false;
+  /** Texts copied through expo-clipboard, in order. */
+  clipboard: string[] = [];
+  clipboardFails = false;
   /** Screen size in points and the system text scale. */
   window = { width: 390, height: 844, fontScale: 1, scale: 1 };
   /** Paths of the host nodes given screen-reader focus, in order. */
@@ -121,6 +124,7 @@ export class UiHarness {
       if (id === 'react') return this.react;
       if (id === 'react-native') return this.native;
       if (id === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView' };
+      if (id === 'expo-clipboard') return { setStringAsync: async (text: string) => { if (this.clipboardFails) throw new Error('No clipboard.'); this.clipboard.push(text); return true; } };
       if (id === 'expo-crypto') return { randomUUID: () => `fixture-card-${++this.nextComponentId}` };
       if (id.startsWith('.')) return this.loadFile(path.resolve(path.dirname(filename), id));
       return createRequire(filename)(id);
