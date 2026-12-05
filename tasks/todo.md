@@ -332,12 +332,12 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Files:** `src/remote/supabaseRemote.ts`, `src/storage/localStore.ts`, `App.tsx`, tests
 **Scope:** M
 
-### - [ ] Task 28: Extract session orchestration from `App.tsx` (C8)
+### - [x] Task 28: Extract session orchestration from `App.tsx` (C8)
 **Description:** Move auth bootstrap, epoch fencing, and store and coordinator lifecycle into a `useHouseholdSession` hook with an action factory, with no behavior change.
 **Acceptance criteria:**
-- [ ] `App.tsx` only composes the hook and the view
-- [ ] No line in the new module exceeds a readable width; no file exceeds 500 lines
-- [ ] Existing tests pass unchanged
+- [x] `App.tsx` only composes the hook and the view (13 lines)
+- [x] No line in the new module exceeds a readable width; no file exceeds 500 lines (longest line 130; 250 and 210 lines)
+- [x] Existing tests pass unchanged (182; an independent line-by-line comparison found no behavior difference; an Android bundle exports; not run on a device)
 **Verification:** `npm run check`; smoke run on a device
 **Dependencies:** Tasks 1–5, 16, 18, 19
 **Files:** `App.tsx`, new `src/session/useHouseholdSession.ts`, new `src/session/actions.ts`
