@@ -13,6 +13,7 @@ Run date: 2026-11-07. Observed results are separate from the selected plan. Auto
 - Native Android `app:assembleDebug -PreactNativeArchitectures=arm64-v8a` passed after a reproducible CMake path-length configuration fix. APK installed successfully on Fairphone 5 / Android 15; the native app opened and rendered the setup-required screen. This is a launch check, not a configured household-flow test.
 - Native Android `app:assembleRelease -PreactNativeArchitectures=arm64-v8a` passed, including a rebuild with commit `33bdd9b`, and produced a standalone APK signed with the generated local test key. After diagnosing and restarting an unresponsive adb service with no active clients, installation/update succeeded on Fairphone 5 / Android 15. The standalone app rendered its setup-required screen with Metro stopped and no adb reverse connection. This proves standalone launch and replacement APK installation, not configured household flows or preservation of real pending records during an update.
 - Dependency advisories, 2026-11-30: `npm audit` reports four moderate findings (`glob` GHSA-3g3m-2fjr-6pw4 and `minimatch` GHSA-g3hv-75wg-m249, reached through `@expo/cli` and `@expo/fingerprint`) and none high or critical. **Deferred**: both packages are build tooling and are not part of the app bundle; the non-forced `npm audit fix` rewrites about 600 lockfile lines across Expo build tooling, leaves three of the four findings, and cannot be checked here without native builds. Review at the next Expo SDK patch update or by 2027-01-31, whichever comes first. CI now fails on any high or critical advisory.
+- Dependency advisories, 2026-12-06: `npm audit` reports five moderate and one low finding, none high or critical. Two are new since 2026-11-30: `terser` 5.51.2 (moderate, GHSA-6jpm-p5cq-9q44, reached through Metro's minifier) and `node-forge` 1.4.3 (low, GHSA-w73w-hhm4-q25p, reached through `@expo/cli` certificate tooling). **Deferred**: both are build tooling. The `terser` finding concerns source text carried from an input source map into an output source map, and no source map is shipped with the app; the `node-forge` finding concerns RSA multi-prime keys, which this project does not use. Both have a non-forced fix inside the current version ranges, which has not been applied because a minifier change needs a production bundle export and a native build to check. Same review date as above: the next Expo SDK patch update or 2027-01-31. No forced remediation was applied.
 - Earlier `npm audit`: five moderate findings through Expo CLI/fingerprint glob/minimatch tooling, zero high/critical. No forced major-version remediation was applied.
 
 ## Hosted setup and live sign-in
@@ -188,6 +189,27 @@ Verified on the installed `de48d64` builds in the same synthetic household:
 - The frame-guided attempt reached and captured Connected, the revised report control, retained Laundry correction/history, unchanged editor fields and navigation, export controls, sign-out consequences with Cancel, and deletion explanations at the confirmed **on / 1.0 / 100%** setting. It then failed at the twelve-scroll bound while returning from Household settings to Dashboard. Its cleanup switched accessibility sizes off, but a requested midpoint slider adjustment settled at **67%**, so exact restoration also failed. Both failures remain recorded; the successful intermediate captures do not turn the overall run into a PASS. A scoped hosted read confirmed unchanged **3 cards, 27 activities, revision 35**, primary account retained and secondary account absent.
 - At the user's pause request, a focused restoration-only runner compiled, but its invocation exited **65** before executing a test method: XCTest timed out after **60 seconds** enabling automation mode. It made no additional setting change. Last observed iPhone state remains Larger Accessibility Sizes **off**, text slider **67%**; original **50%** restoration was handed to the user and is not claimed verified. No export or further acceptance run started. The protected SDK controller exited successfully, discarding its in-memory credentials without revoking native sessions, and Android was released to the coordinated task.
 - Pause cleanup removed the hosted-test write opt-in from **one generated Xcode scheme entry and one cached `.xctestrun` entry**, with absence verified in both. No scoped `xcodebuild` process remained active. The normal iPhone build **2**, Android versionCode **9**, primary account and second synthetic household were retained for resumption. The iOS export probe is compiled but unrun. Private Android signing/replacement and temporary VoiceOver/TalkBack checks remain unapproved; no key generation, app replacement or screen-reader change occurred.
+
+## Audit remediation (2026-11-30 to 2026-12-06)
+
+The 30 tasks in `tasks/plan.md` are merged through `3246cde`. Each task's criteria, including the ones not met, are recorded in `tasks/todo.md`.
+
+Verified by automation:
+
+- `npm run check` on `3246cde`: typecheck clean and **194 passing tests** (112 before the remediation), Node on Windows.
+- [GitHub Actions verification](https://github.com/GerritHoskins/house-signal/actions/runs/47531950564) passed the `mobile`, `database` and `secrets` jobs for `3246cde`.
+- Mutation checks were run by hand on the changed logic from task 26 onward; the surviving mutations and the reason for each are in `tasks/todo.md`.
+- An Android production bundle export succeeded after the session code moved out of `App.tsx` (task 28).
+
+Not verified on a device. Nothing from the remediation was run on a phone or against the hosted project:
+
+- Every user interface change: return-key order, autofill, drag-to-dismiss, screen-reader labels and focus, the Explore grouping, pressed states, and large text. VoiceOver, TalkBack and enlarged text remain unchecked.
+- `expo-clipboard` and the "Copy invitation code" action need a new native build.
+- The unchanged-snapshot answer (tasks 14 and 15) and the fallback for a server without it have not been observed against the hosted service. The migrations and the edge function change are not deployed.
+- The performance numbers the plan asks for were not measured: snapshot calls per report tap, dashboard render time with 5,000 activities, and time to first content on a low-end Android phone. The tests show the mechanism only.
+- A damaged saved snapshot or queued change (task 27) is handled in tests with a real SQLite file, not on a phone.
+
+Still with the owner: the Android owner signing key (task 13), applying the sign-in settings in the hosted dashboard (task 8), the iOS backup exclusion (task 10), and the review of the unused-code list (task 26).
 
 ## Coverage and remaining acceptance
 
