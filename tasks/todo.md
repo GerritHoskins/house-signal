@@ -62,7 +62,7 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Scope:** M
 
 ### Checkpoint: Correctness
-- [ ] `npm run check` passes
+- [x] `npm run check` passes
 - [ ] Manual: offline edit then report; revoke access then dismiss the banner
 - [ ] Review with the owner before phase 2
 
@@ -156,8 +156,8 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Scope:** XS (manual)
 
 ### Checkpoint: Security
-- [ ] `npm run check` and the CI `database` job pass
-- [ ] `npm audit` clean or deferrals documented
+- [x] `npm run check` and the CI `database` job pass
+- [x] `npm audit` clean or deferrals documented (five moderate and one low finding deferred in `docs/VERIFICATION.md`, 2026-12-06)
 - [ ] Hosted auth settings confirmed by the owner
 
 ---
@@ -217,8 +217,8 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Scope:** S
 
 ### Checkpoint: Performance
-- [ ] `npm run check` and the CI `database` job pass
-- [ ] Before and after numbers recorded for tasks 16, 17 and 18
+- [x] `npm run check` and the CI `database` job pass
+- [ ] Before and after numbers recorded for tasks 16, 17 and 18 (not measured: each needs a device or a profiler)
 
 ---
 
@@ -297,7 +297,7 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Scope:** M (split by screen if it grows)
 
 ### Checkpoint: UX and accessibility
-- [ ] `npm run check` passes
+- [x] `npm run check` passes
 - [ ] iOS and Android device pass with VoiceOver, TalkBack and large text
 - [ ] Review with the owner before phase 5
 
@@ -367,6 +367,6 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 **Scope:** M
 
 ### Checkpoint: Complete
-- [ ] `npm run check` and the CI `database` job pass
-- [ ] All acceptance criteria met
-- [ ] `docs/VERIFICATION.md` updated with what was and was not verified on device
+- [x] `npm run check` and the CI `database` job pass (194 tests on `3246cde`)
+- [ ] All acceptance criteria met (not met: the unchecked criteria under tasks 7, 8, 10, 13, 14 and 26, and the device and owner items in the checkpoints above)
+- [x] `docs/VERIFICATION.md` updated with what was and was not verified on device (nothing was verified on a device)
