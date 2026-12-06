@@ -157,7 +157,7 @@ Before starting: commit or stash the current uncommitted store-preparation chang
 
 ### Checkpoint: Security
 - [x] `npm run check` and the CI `database` job pass
-- [x] `npm audit` clean or deferrals documented (five moderate and one low finding deferred in `docs/VERIFICATION.md`, 2026-12-06)
+- [x] `npm audit` clean or deferrals documented (four moderate findings deferred in `docs/VERIFICATION.md`; `terser` and `node-forge` updated on 2026-12-06)
 - [ ] Hosted auth settings confirmed by the owner
 
 ---
