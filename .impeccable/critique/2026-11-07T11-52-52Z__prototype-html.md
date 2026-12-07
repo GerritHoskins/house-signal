@@ -5,9 +5,9 @@ max_score: 40
 na_heuristics: 
 p0_count: 0
 p1_count: 2
-target_identity: "file:C:\\Users\\Gerrit\\.codex\\visualizations\\2026\\11\\07\\01a1b591-f073-77d0-8541-07a899a439e5\\housesignal-design\\interactive\\prototype.html"
+target_identity: "file:%USERPROFILE%\\.codex\\visualizations\\2026\\11\\07\\01a1b591-f073-77d0-8541-07a899a439e5\\housesignal-design\\interactive\\prototype.html"
 target_fingerprint: "sha256:c9362fe9c06937b7e5eb0573fa2e8d9991bc7a735e4933fdfc36d9887ade6e12"
-target_path: "C:\\Users\\Gerrit\\.codex\\visualizations\\2026\\11\\07\\01a1b591-f073-77d0-8541-07a899a439e5\\housesignal-design\\interactive\\prototype.html"
+target_path: "%USERPROFILE%\\.codex\\visualizations\\2026\\11\\07\\01a1b591-f073-77d0-8541-07a899a439e5\\housesignal-design\\interactive\\prototype.html"
 timestamp: 2026-11-07T11-52-52Z
 slug: prototype-html
 closed: true

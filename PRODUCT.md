@@ -152,10 +152,8 @@ navigation, tokens, and illustrations are not an approved design system.
   [docs/DELIVERY.md](docs/DELIVERY.md): historical checks and remaining native,
   connected-service, installation, and distribution gates. Revalidate evidence
   against the current build before claiming acceptance.
-- Private review artifacts: [Claude Design concept](https://claude.ai/artifact/PCCxCKWzCvxCnAF7wGEHUi)
-  and [interactive prototype](https://claude.ai/artifact/Cw6T4TRteizakyqkto3Ndr).
-  They use synthetic fixtures; the prototype keeps state in memory. Source/state
-  checks do not establish rendered, native, or real two-phone behavior.
+- Source/state checks do not establish rendered, native, or real two-phone
+  behavior.
 
 No measured usability improvement, testimonial, public-launch claim, or completed
 connected two-phone/native accessibility acceptance has been established here.

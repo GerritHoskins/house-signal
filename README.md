@@ -2,7 +2,7 @@
 
 A private household activity board for two adults on iPhone and Android. Reports say what someone recorded, who recorded it, and when. They never prove a physical condition.
 
-Built with Expo 58, React Native, TypeScript, SQLite, and Supabase. This private repository contains the app, database migrations, account-deletion function, tests, and private-build profiles. Hosted deployment and real two-phone acceptance remain required before household use; see [verification](docs/VERIFICATION.md).
+Built with Expo 58, React Native, TypeScript, SQLite, and Supabase. This repository contains the app, database migrations, account-deletion function, tests, and private-build profiles. Hosted deployment and real two-phone acceptance remain required before household use; see [verification](docs/VERIFICATION.md).
 
 ## Run locally
 
