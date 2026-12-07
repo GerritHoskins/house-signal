@@ -1,34 +1,60 @@
 # HouseSignal
 
-A private household activity board for two adults on iPhone and Android. Reports say what someone recorded, who recorded it, and when. They never prove a physical condition.
+A private activity board for two adults who share a home, for iPhone and Android. One person taps "Report watered"; the other sees what was reported, who reported it, and when.
 
-Built with Expo 58, React Native, TypeScript, SQLite, and Supabase. This repository contains the app, database migrations, account-deletion function, tests, and private-build profiles. Hosted deployment and real two-phone acceptance remain required before household use; see [verification](docs/VERIFICATION.md).
+A report is a note from a person. The app never measures or verifies anything in the home.
 
-## Run locally
+| Home | Card history | Explore |
+| --- | --- | --- |
+| <img src="docs/screenshots/home.png" width="240" alt="Home screen with cards for plants, laundry, recycling and the dishwasher, each showing its latest report"> | <img src="docs/screenshots/history.png" width="240" alt="History of the Plants card, listing who reported watering and when, with a control to withdraw a report"> | <img src="docs/screenshots/explore.png" width="240" alt="Explore screen offering ready-made cards for plants, laundry and recycling, and two custom card types"> |
 
-Use Node 24.3+ (tests use `node:sqlite`; validated with Node 26), npm, and Android SDK/JDK 21 or macOS/Xcode for iOS.
+| Sign-in | Household | Offline |
+| --- | --- | --- |
+| <img src="docs/screenshots/sign-in.png" width="240" alt="Sign-in screen asking for an email address to send a one-time code"> | <img src="docs/screenshots/household.png" width="240" alt="Household screen listing both adults, the invitation control and the history export"> | <img src="docs/screenshots/offline.png" width="240" alt="Home screen while offline, showing a saved copy and one report waiting to be shared"> |
+
+Screenshots are from the Android app on 7 December 2026, showing a made-up household.
+
+## Status
+
+HouseSignal is a personal project. It is not in an app store and there is no hosted service to sign up for; to use it you build the app and run your own Supabase project. Automated tests cover the app logic and the database, and earlier builds ran on an Android phone and an iPhone. The current code has not been through a two-phone check yet; [verification](docs/VERIFICATION.md) records what was tested and what is still open.
+
+## What you can do
+
+- **Sign in with your email.** You get a one-time code; there is no password.
+- **Share one household.** One adult creates it and invites the other with a single-use code that expires after 24 hours. A household holds two adults.
+- **Add cards for the things you track.** Ready-made cards cover plants, laundry and recycling. You can also make your own, either as a record of each time something happens or as "when was this last done".
+- **Report with one tap.** Each report keeps your name, the time on your phone, and the wording of the card when you tapped.
+- **Follow laundry step by step.** Started, cycle finished, removed: each step is its own report.
+- **See the history of every card.** Reports are never edited. A mistaken report is withdrawn, and the withdrawal stays visible.
+- **Keep working offline.** Reports are saved on the phone and shared when it reconnects. The app always says whether you are looking at shared information or a saved copy.
+- **Take your records with you.** Either adult can export the accepted history as a JSON file.
+- **Leave or delete.** A member can leave. The owner can remove the other adult or delete the household. A member can delete their account at any time; the owner deletes the household first.
+
+## What it does not do
+
+- No sensors, automatic tracking, reminders or notifications.
+- No scores, streaks or chore assignments.
+- No comments, backdated reports or AI features. Card suggestions run on the phone and send nothing anywhere.
+- No web version, and no households larger than two adults.
+
+## Run it yourself
+
+You need Node 24.3 or later, npm, and either the Android SDK with JDK 21 or a Mac with Xcode. You also need a Supabase project; [backend setup](supabase/README.md) explains the migrations and the email-code sign-in settings.
 
 ```powershell
 npm ci
 Copy-Item .env.example .env
-# Set the HTTPS project URL and publishable key in .env.
+# Set your project URL and publishable key in .env.
 npm run check
 npm run android
 ```
 
-On macOS, use `npm run ios`. For an installed development client, `npm start` starts Metro. An unconfigured build opens a setup-required screen; it never substitutes fake household data. Only the public project URL and publishable key belong in the mobile environment. Never commit service-role keys, signing secrets, personal records, or exports.
+On a Mac, use `npm run ios`. With a development build already installed, `npm start` starts the bundler.
 
-Apply migrations and configure email-code sign-in using [backend setup](supabase/README.md). Supabase email templates must include `{{ .Token }}`. A fresh email code also recovers an existing account. No passwords or browser redirects are required. Installation and startup do not provision hosted resources.
-
-## Included flows
-
-- Email-code identity and secure sessions; household creation and single-use, expiring invitations.
-- Custom event/last-done cards, laundry cycles, plants, and trash/recycling. Local template suggestions require review and confirmation.
-- One-tap reports, paginated per-card history, corrective records, and explicit resolution of incompatible laundry reports.
-- Durable offline queue; pending/rejected/accepted states; report time separate from acceptance time; explicit missing/outdated information.
-- Foreground, reconnect, periodic and Realtime-triggered catch-up; retry receipts; transactional snapshots and authorization.
-- Owner-managed invitations/removal, leaving, authorized JSON export, household deletion, and account deletion with anonymized shared attribution.
-- Wrapping text, text state labels, screen-reader labels/announcements, and comfortable touch targets. Real VoiceOver/TalkBack verification remains required.
+- A build without `.env` values opens a setup-required screen. It never shows made-up household data.
+- Only the public project URL and the publishable key belong in `.env`. Never commit service-role keys, signing keys, personal records or exports.
+- The Supabase email template must include `{{ .Token }}`. A new code also recovers an existing account.
+- [Delivery](docs/DELIVERY.md) covers standalone Android builds, iPhone installs from Xcode, and signing.
 
 ## Rules and limits
 
@@ -64,19 +90,18 @@ This describes what the code does today. It is not a published privacy policy.
 - The email provider and Supabase keep their own delivery and access logs, which this app does not control.
 - A phone that is offline cannot be wiped remotely; its saved copy is removed the next time it reconnects and learns that access ended.
 
-## Builds and structure
-
-The selected local route uses standalone Android APKs and the owner's Mac/Xcode Personal Team for iPhone. See [delivery](docs/DELIVERY.md) for repeatable build/install scripts, signing checks, and profile renewal. The Android private-key transition remains a separate approval because the existing acceptance app uses Expo's public debug key. `eas.json` retains optional cloud-build profiles; no EAS project, paid cloud build or store upload was created. Actual native and hosted results are recorded in [verification](docs/VERIFICATION.md).
+## Project layout
 
 | Path | Responsibility |
 | --- | --- |
-| `App.tsx` | Session, lifecycle, native integrations and actions |
-| `src/ui/` | Mobile screens and confirmations |
-| `src/domain/` | Card semantics, projections, freshness and templates |
-| `src/storage/` | Transactional SQLite queue, scope and response fencing |
-| `src/sync/`, `src/remote/` | Sync coordination and Supabase transport |
-| `src/auth/` | Secure credential storage and Auth client |
-| `supabase/` | Authorized RPCs/RLS, deletion and database tests |
-| `tests/` | Domain, SQLite, sync, storage and transport regressions |
+| `App.tsx` | Mounts the session hook and the view |
+| `src/session/` | Sign-in, the local store and the sync lifecycle |
+| `src/ui/` | Screens, navigation and confirmations |
+| `src/domain/` | Card rules, freshness, templates and data parsing |
+| `src/storage/` | SQLite store, the offline queue and exports |
+| `src/sync/`, `src/remote/` | Sync coordination and the Supabase transport |
+| `src/auth/` | Secure credential storage and the Auth client |
+| `supabase/` | Migrations, the account-deletion function and database tests |
+| `tests/` | App, storage, sync and screen tests |
 
-See [the contract](docs/CONTRACT.md) for wire formats/product decisions and [verification](docs/VERIFICATION.md) for results and outstanding checks.
+More detail: [product brief](PRODUCT.md), [design](DESIGN.md), [wire formats and decisions](docs/CONTRACT.md), [verification results](docs/VERIFICATION.md) and the [audit task list](tasks/todo.md).
