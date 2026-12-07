@@ -54,7 +54,7 @@ An appropriate concept could use inviting preset previews, brief contextual guid
 
 Baseline inspected on 7 November 2026:
 
-- Repository: `C:\Users\Gerrit\job-search\house-signal`
+- Repository: the `house-signal` checkout
 - Branch: `codex/implementation`
 - HEAD: `b00c3fe9a982171ab4b7f7954f7b0fcb2482c752` — Record standalone Android and expanded acceptance checks.
 - Working tree was clean before this handoff was added.
