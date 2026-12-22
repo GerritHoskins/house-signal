@@ -19,9 +19,10 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      # Moderate findings in build tooling are deferred in docs/VERIFICATION.md; anything worse fails the build.
+      # Moderate findings in build tooling are deferred in docs/VERIFICATION.md. High and critical ones fail the
+      # build unless scripts/check-advisories.ts exempts them by advisory, installed version and review date.
       - name: Dependency advisories
-        run: npm audit --audit-level=high
+        run: npx tsx scripts/check-advisories.ts
       - run: npm run check
       - run: npx expo export --platform android --platform ios --output-dir .local/export
         env:
